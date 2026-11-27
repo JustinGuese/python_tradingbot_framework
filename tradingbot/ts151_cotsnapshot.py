@@ -11,6 +11,7 @@ import argparse
 import logging
 import sys
 
+from tradingbot.utils.db import init_db
 from tradingbot.utils.ts151.cot import refresh_cot
 
 logging.basicConfig(
@@ -40,6 +41,7 @@ def main() -> None:
         help="Number of days for incremental update (default: 30)",
     )
     args = parser.parse_args()
+    init_db()  # create ts151_* tables on a fresh DB; bots are not guaranteed to run first
 
     codes = None
     if args.codes:

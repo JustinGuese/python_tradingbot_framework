@@ -11,6 +11,7 @@ import argparse
 import logging
 import sys
 
+from tradingbot.utils.db import init_db
 from tradingbot.utils.ts151.merger_scan import scan_mergers
 
 logging.basicConfig(
@@ -37,6 +38,7 @@ def main() -> None:
         help="Number of past days to scan for incremental updates (default: 5)",
     )
     args = parser.parse_args()
+    init_db()  # create ts151_* tables on a fresh DB; bots are not guaranteed to run first
 
     logger.info("Starting merger scan job (backfill=%s, days=%d)", args.backfill, args.days)
     try:

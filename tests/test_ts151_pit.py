@@ -300,6 +300,13 @@ def test_verify_cot_market_names():
     ]
     # Valid records must not raise
     cot.verify_cot_market_names(valid_records)
+    # Names CFTC uses since the 2017+ files (contracts renamed) must also pass
+    cot.verify_cot_market_names(
+        [
+            {"market_code": "067651", "market_name": "WTI-PHYSICAL - NEW YORK MERCANTILE EXCHANGE"},
+            {"market_code": "023651", "market_name": "NAT GAS NYME - NEW YORK MERCANTILE EXCHANGE"},
+        ]
+    )
 
     # Mismatch record should raise ValueError
     invalid_record = [{"market_code": "088691", "market_name": "SILVER - COMMODITY EXCHANGE INC."}]
@@ -439,3 +446,70 @@ def test_merger_heartbeat_and_upsert(mock_db_session):
         hb_row = session.query(MergerEvent).filter_by(accession="_HEARTBEAT").first()
         if hb_row:
             session.delete(hb_row)
+
+
+def test_sec_flow_facts_keep_quarter_not_ytd():
+    """A Q3 10-Q reports 3-month and 9-month EPS ending the same day; both are stored, readers use the quarter."""
+    data = {
+        "facts": {
+            "us-gaap": {
+                "EarningsPerShareDiluted": {
+                    "units": {
+                        "USD/shares": [
+                            {
+                                "start": "2025-07-01",
+                                "end": "2025-09-30",
+                                "val": 1.0,
+                                "filed": "2025-11-01",
+                                "form": "10-Q",
+                            },
+                            {
+                                "start": "2025-01-01",
+                                "end": "2025-09-30",
+                                "val": 3.0,
+                                "filed": "2025-11-01",
+                                "form": "10-Q",
+                            },
+                            {
+                                "start": "2025-01-01",
+                                "end": "2025-09-30",
+                                "val": 3.0,
+                                "filed": "2025-11-01",
+                                "form": "10-Q",
+                            },
+                        ]
+                    }
+                }
+            }
+        }
+    }
+    recs = sec_fundamentals.parse_company_facts(data, "AAPL", 320193)
+    assert sorted(r["duration_days"] for r in recs) == [91, 272, 272]
+    frame = pd.DataFrame(recs)
+    q = data_api.pit_quarterly(frame, "AAPL", "EarningsPerShareDiluted", pd.Timestamp("2025-12-01"))
+    assert q.tolist() == [1.0]
+    wide = data_api.pit_latest(frame, pd.Timestamp("2025-12-01"))
+    assert wide.loc["AAPL", "EarningsPerShareDiluted"] == 1.0
+
+
+def test_sue_pairs_quarters_by_date_when_q4_missing():
+    """SUE compares each quarter with the same quarter a year earlier, even with fiscal Q4 absent."""
+    from tradingbot.utils.ts151.signals_stocks import compute_sue_scores
+
+    rows = []
+    for year in (2022, 2023, 2024, 2025):
+        for m, eps in ((3, 1.0), (6, 1.0), (9, 1.0)):  # Q1-Q3 only, like real XBRL quarterly facts
+            end = pd.Timestamp(year=year, month=m, day=1) + pd.offsets.MonthEnd(0)
+            rows.append(
+                {
+                    "ticker": "X",
+                    "tag": "EarningsPerShareDiluted",
+                    "period_end": end,
+                    "filed": end + pd.Timedelta(days=30),
+                    "value": eps + (year - 2022) * (1 if m != 9 else 2),
+                }
+            )
+    frame = pd.DataFrame(rows)
+    s = compute_sue_scores(frame, ["X"], pd.Timestamp("2026-01-01"), n_q=8)
+    # Q3 grows 2/yr, Q1/Q2 grow 1/yr -> date-matched diffs are {1, 1, 2} per year, latest (Q3 2025) = 2
+    assert s["X"] > 0

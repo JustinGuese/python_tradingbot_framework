@@ -205,9 +205,10 @@ def compute_sue_scores(
         if len(q_eps) < 5:
             continue
 
-        # Year-over-year quarterly differences: EPS_q - EPS_{q-4}
-        yoy_diff = q_eps - q_eps.shift(4)
-        yoy_diff = yoy_diff.dropna()
+        # Year-over-year differences EPS_q - EPS_{q-4}, matched by date, not position: fiscal Q4 is
+        # absent (10-Ks report the year), so `shift(4)` would pair a quarter with the wrong one.
+        prior = q_eps.reindex(q_eps.index - pd.DateOffset(years=1), method="nearest", tolerance=pd.Timedelta(days=20))
+        yoy_diff = pd.Series(q_eps.to_numpy() - prior.to_numpy(), index=q_eps.index).dropna()
         if len(yoy_diff) < 2:
             continue
 

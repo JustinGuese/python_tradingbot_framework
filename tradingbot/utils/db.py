@@ -1304,7 +1304,12 @@ def get_db_session() -> Generator[Session, None, None]:
 class SecFundamental(Base):
     """SEC XBRL fundamental data facts for S&P constituents.
 
-    Composite primary key: (cik, tag, unit, period_end, filed, form).
+    Composite primary key: (cik, tag, unit, period_end, duration_days, filed, form).
+
+    `duration_days` is 0 for instant facts (equity, assets, shares) and end - start for flow facts.
+    It must be in the key: a Q3 10-Q reports both the 3-month and the 9-month (year-to-date)
+    revenue/EPS ending on the same date, and a 10-K the annual figure. Without it those collide
+    (a Postgres upsert aborts on the batch) or overwrite each other.
     """
 
     __tablename__ = "ts151_sec_fundamentals"
@@ -1313,6 +1318,7 @@ class SecFundamental(Base):
     tag: Mapped[str] = mapped_column(String, primary_key=True)
     unit: Mapped[str] = mapped_column(String, primary_key=True)
     period_end: Mapped[date] = mapped_column(Date, primary_key=True)
+    duration_days: Mapped[int] = mapped_column(Integer, primary_key=True, default=0, server_default="0")
     filed: Mapped[date] = mapped_column(Date, primary_key=True, index=True)
     form: Mapped[str] = mapped_column(String, primary_key=True)
 

@@ -89,6 +89,8 @@ def parse_company_facts(
                     period_end = pd.to_datetime(end_str).date()
                     filed = pd.to_datetime(filed_str).date()
                     value = float(val)
+                    start_str = item.get("start")
+                    duration_days = (period_end - pd.to_datetime(start_str).date()).days if start_str else 0
                 except Exception:
                     continue
 
@@ -104,6 +106,7 @@ def parse_company_facts(
                         "tag": tag_name,
                         "unit": str(unit_key),
                         "period_end": period_end,
+                        "duration_days": duration_days,
                         "filed": filed,
                         "value": value,
                         "form": form,
@@ -124,12 +127,14 @@ def parse_company_facts(
     if REVENUE_PRIMARY_TAG in us_gaap:
         revenue_records.extend(_extract_concept_units(us_gaap[REVENUE_PRIMARY_TAG], REVENUE_PRIMARY_TAG))
 
-    # If fallback concept exists, add missing (unit, period_end, filed, form) combinations under tag 'Revenues'
+    # If fallback concept exists, add missing (unit, period_end, duration, filed, form) combinations under tag 'Revenues'
     if REVENUE_FALLBACK_TAG in us_gaap:
         fallback_records = _extract_concept_units(us_gaap[REVENUE_FALLBACK_TAG], REVENUE_PRIMARY_TAG)
-        existing_keys = {(r["unit"], r["period_end"], r["filed"], r["form"]) for r in revenue_records}
+        existing_keys = {
+            (r["unit"], r["period_end"], r["duration_days"], r["filed"], r["form"]) for r in revenue_records
+        }
         for fb in fallback_records:
-            fb_key = (fb["unit"], fb["period_end"], fb["filed"], fb["form"])
+            fb_key = (fb["unit"], fb["period_end"], fb["duration_days"], fb["filed"], fb["form"])
             if fb_key not in existing_keys:
                 revenue_records.append(fb)
                 existing_keys.add(fb_key)
@@ -144,6 +149,9 @@ def parse_company_facts(
     return records
 
 
+_PK = ("cik", "tag", "unit", "period_end", "duration_days", "filed", "form")
+
+
 def upsert_sec_fundamentals(facts: Sequence[dict[str, Any]], batch_size: int = 1000) -> int:
     """Idempotently upsert fundamental records into ts151_sec_fundamentals.
 
@@ -151,6 +159,14 @@ def upsert_sec_fundamentals(facts: Sequence[dict[str, Any]], batch_size: int = 1
     """
     if not facts:
         return 0
+
+    # One filing can repeat the same fact (it is listed once per XBRL "frame"). Postgres refuses to
+    # upsert the same key twice in one statement, so keep the last occurrence per primary key.
+    by_key: dict[tuple, dict[str, Any]] = {}
+    for f in facts:
+        f = {"duration_days": 0, **f}
+        by_key[tuple(f[k] for k in _PK)] = f
+    facts = list(by_key.values())
 
     total_upserted = 0
     with get_db_session() as session:
@@ -163,7 +179,7 @@ def upsert_sec_fundamentals(facts: Sequence[dict[str, Any]], batch_size: int = 1
 
                 stmt = pg_insert(SecFundamental).values(chunk)
                 stmt = stmt.on_conflict_do_update(
-                    index_elements=["cik", "tag", "unit", "period_end", "filed", "form"],
+                    index_elements=list(_PK),
                     set_={
                         "ticker": stmt.excluded.ticker,
                         "value": stmt.excluded.value,
@@ -177,7 +193,7 @@ def upsert_sec_fundamentals(facts: Sequence[dict[str, Any]], batch_size: int = 1
 
                 stmt = sqlite_insert(SecFundamental).values(chunk)
                 stmt = stmt.on_conflict_do_update(
-                    index_elements=["cik", "tag", "unit", "period_end", "filed", "form"],
+                    index_elements=list(_PK),
                     set_={
                         "ticker": stmt.excluded.ticker,
                         "value": stmt.excluded.value,
@@ -195,6 +211,7 @@ def upsert_sec_fundamentals(facts: Sequence[dict[str, Any]], batch_size: int = 1
                             tag=row["tag"],
                             unit=row["unit"],
                             period_end=row["period_end"],
+                            duration_days=row["duration_days"],
                             filed=row["filed"],
                             form=row["form"],
                         )

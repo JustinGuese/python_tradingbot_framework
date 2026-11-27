@@ -11,6 +11,7 @@ import argparse
 import logging
 import sys
 
+from tradingbot.utils.db import init_db
 from tradingbot.utils.ts151.sec_fundamentals import refresh_sec_fundamentals
 
 logging.basicConfig(
@@ -29,6 +30,7 @@ def main() -> None:
         help="Comma-separated list of tickers to refresh (defaults to SP500 ∪ SP100)",
     )
     args = parser.parse_args()
+    init_db()  # create ts151_* tables on a fresh DB; bots are not guaranteed to run first
 
     tickers = None
     if args.tickers:

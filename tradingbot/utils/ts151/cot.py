@@ -1,15 +1,22 @@
 """CFTC Commitments of Traders (COT) legacy futures ingestion (PLAN-ts151.md S2).
 
-Ingests legacy futures positioning data from the CFTC Public Reporting API:
-https://publicreporting.cftc.gov/resource/6dca-aqww.json
+`refresh_cot` reads the legacy futures-only yearly zips on www.cftc.gov:
+- `deacot1986_2016.zip` for 1986–2016;
+- `deacot{YYYY}.zip` from 2017, with the current year's file updated every Friday.
+
+The Public Reporting (Socrata) API `fetch_cot_records` serves the same data, but its host answers
+403 to whole networks (verified 2026-11-27: www.cftc.gov 200, publicreporting.cftc.gov 403 from the
+same IP). So it is not the job's source.
 """
 
 from __future__ import annotations
 
+import io
 import json
 import logging
 import urllib.parse
 import urllib.request
+import zipfile
 from collections.abc import Sequence
 from datetime import date, timedelta
 from typing import Any
@@ -23,32 +30,110 @@ logger = logging.getLogger(__name__)
 
 CFTC_COT_ENDPOINT = "https://publicreporting.cftc.gov/resource/6dca-aqww.json"
 
-# Verification keywords required in market_and_exchange_names per contract market code
-EXPECTED_COMMODITY_WORDS: dict[str, str] = {
-    "067651": "CRUDE",
-    "023651": "NATURAL GAS",
-    "088691": "GOLD",
-    "084691": "SILVER",
-    "085692": "COPPER",
-    "002602": "CORN",
-    "001602": "WHEAT",
-    "005602": "SOYBEANS",
-    "080732": "SUGAR",
+CFTC_ZIP_URL = "https://www.cftc.gov/files/dea/history/deacot{year}.zip"
+CFTC_ZIP_LEGACY_YEARS = "1986_2016"  # one combined file covers 1986-2016
+
+# Keywords accepted in the market name per code (any one must appear). CFTC renames contracts over
+# time; every name below was seen in the files for that code:
+#   067651  CRUDE OIL, LIGHT SWEET (to 2016)  ->  WTI-PHYSICAL (2026)
+#   023651  NATURAL GAS                       ->  NAT GAS NYME
+EXPECTED_COMMODITY_WORDS: dict[str, tuple[str, ...]] = {
+    "067651": ("CRUDE", "WTI"),
+    "023651": ("NATURAL GAS", "NAT GAS"),
+    "088691": ("GOLD",),
+    "084691": ("SILVER",),
+    "085692": ("COPPER",),
+    "002602": ("CORN",),
+    "001602": ("WHEAT",),
+    "005602": ("SOYBEANS",),
+    "080732": ("SUGAR",),
 }
 
 
 def verify_cot_market_names(records: Sequence[dict[str, Any]]) -> None:
-    """Verify that each code's market_name contains the expected commodity keyword.
+    """Verify that each code's market_name contains one of the expected commodity keywords.
 
     Raises ValueError on any mismatch.
     """
     for r in records:
         code = str(r.get("market_code", ""))
-        expected_word = EXPECTED_COMMODITY_WORDS.get(code)
-        if expected_word:
+        expected = EXPECTED_COMMODITY_WORDS.get(code)
+        if expected:
             mname = str(r.get("market_name", "")).upper()
-            if expected_word not in mname:
-                raise ValueError(f"CFTC market name mismatch for code {code}: expected '{expected_word}' in '{mname}'")
+            if not any(word in mname for word in expected):
+                raise ValueError(f"CFTC market name mismatch for code {code}: expected one of {expected} in '{mname}'")
+
+
+_ZIP_COLUMNS = {
+    "Market and Exchange Names": "market_name",
+    "As of Date in Form YYYY-MM-DD": "report_date",
+    "CFTC Contract Market Code": "market_code",
+    "Open Interest (All)": "open_interest",
+    "Commercial Positions-Long (All)": "comm_long",
+    "Commercial Positions-Short (All)": "comm_short",
+    "Noncommercial Positions-Long (All)": "noncomm_long",
+    "Noncommercial Positions-Short (All)": "noncomm_short",
+    "Nonreportable Positions-Long (All)": "nonrep_long",
+    "Nonreportable Positions-Short (All)": "nonrep_short",
+}
+
+
+def parse_cot_zip(content: bytes, market_codes: Sequence[str], start_date: date | None = None) -> list[dict[str, Any]]:
+    """Parse one legacy futures-only COT zip (a single CSV inside) into position records."""
+    with zipfile.ZipFile(io.BytesIO(content)) as zf:
+        names = zf.namelist()
+        if len(names) != 1:
+            raise ValueError(f"expected one file in COT zip, found {names}")
+        df = pd.read_csv(zf.open(names[0]), dtype={"CFTC Contract Market Code": str}, low_memory=False)
+    df.columns = [c.strip() for c in df.columns]
+    missing = [c for c in _ZIP_COLUMNS if c not in df.columns]
+    if missing:
+        raise ValueError(f"COT zip is missing columns {missing}")
+    df = df[list(_ZIP_COLUMNS)].rename(columns=_ZIP_COLUMNS)
+    df["market_code"] = df["market_code"].astype(str).str.strip()
+    df = df[df["market_code"].isin(set(market_codes))]
+    df["report_date"] = pd.to_datetime(df["report_date"]).dt.date
+    if start_date is not None:
+        df = df[df["report_date"] >= start_date]
+    df["market_name"] = df["market_name"].astype(str).str.strip()
+    for col in (
+        "open_interest",
+        "comm_long",
+        "comm_short",
+        "noncomm_long",
+        "noncomm_short",
+        "nonrep_long",
+        "nonrep_short",
+    ):
+        df[col] = pd.to_numeric(df[col], errors="raise").astype(float)
+    return df.to_dict("records")
+
+
+def fetch_cot_records_zip(
+    market_codes: Sequence[str],
+    start_date: date,
+    today: date | None = None,
+    timeout: float = 120.0,
+) -> list[dict[str, Any]]:
+    """Fetch COT records for `market_codes` from `start_date` to today from the www.cftc.gov zips.
+
+    Raises on any HTTP or parse failure (no partial history).
+    """
+    today = today or date.today()
+    files: list[str] = []
+    if start_date.year <= 2016:
+        files.append(CFTC_ZIP_LEGACY_YEARS)
+    files += [str(y) for y in range(max(start_date.year, 2017), today.year + 1)]
+
+    records: list[dict[str, Any]] = []
+    for name in files:
+        url = CFTC_ZIP_URL.format(year=name)
+        req = urllib.request.Request(url, headers={"User-Agent": "tradingbot-research"})
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            content = resp.read()
+        records += parse_cot_zip(content, market_codes, start_date)
+        logger.info("COT zip %s: %d rows so far", name, len(records))
+    return records
 
 
 def fetch_cot_records(
@@ -237,7 +322,8 @@ def refresh_cot(
         start_date = date.today() - timedelta(days=days)
         logger.info("Running incremental COT update from %s for codes: %s", start_date, target_codes)
 
-    records = fetch_cot_records(target_codes, start_date=start_date, endpoint=endpoint)
+    # endpoint is kept for API compatibility; the zips are the source (see module docstring).
+    records = fetch_cot_records_zip(target_codes, start_date=start_date)
     logger.info("Fetched %d CFTC COT records", len(records))
 
     if records:

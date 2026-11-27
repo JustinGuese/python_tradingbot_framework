@@ -436,3 +436,40 @@ def test_pit_readers():
     visible = data_api.cot_asof(cot_df, "2026-01-09")
     assert not visible.empty
     assert len(visible) == 1
+
+
+def test_incremental_closes_matches_full_rebuild(patch_bot_init):
+    """The cached closes frame equals closes_frame on every backtest-style truncation.
+
+    Covers what the cache must survive: tickers on different calendars, NaN closes, a data
+    restart (shorter history on the same instance), and a jump larger than the re-read tail.
+    """
+    from tradingbot.utils.quantsmd_common import closes_frame
+
+    rng = np.random.default_rng(7)
+    days = pd.bdate_range("2020-01-01", periods=400)
+    frames = {}
+    for i, t in enumerate(("SPY", "QQQ")):
+        idx = days if i == 0 else days[days.dayofweek != 2]  # QQQ skips Wednesdays
+        close = pd.Series(100 + rng.standard_normal(len(idx)).cumsum(), index=idx)
+        close.iloc[50 + i * 7] = np.nan
+        frames[t] = pd.DataFrame({"timestamp": idx, "close": close.to_numpy()}, index=idx)
+
+    bot = DummyTS151Bot()
+    bot.tickers = ["SPY", "QQQ"]
+
+    def check(ts: pd.Timestamp) -> None:
+        bot.datas = {t: f.loc[:ts] for t, f in frames.items()}
+        pd.testing.assert_frame_equal(bot._closes(), closes_frame(bot.datas, bot.tickers), check_freq=False)
+
+    for ts in days[:150]:
+        check(ts)
+    check(days[100])  # restart: history went backwards -> full rebuild
+    check(days[101])
+    check(days[300])  # jump of ~200 bars, more than the 64-bar tail -> full rebuild
+    for ts in days[301:310]:
+        check(ts)
+    # Same dates and length, different values (another dataset on the same instance) -> rebuild
+    frames = {t: f.assign(close=f["close"] * 1.5) for t, f in frames.items()}
+    check(days[309])
+    check(days[310])

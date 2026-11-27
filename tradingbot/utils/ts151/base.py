@@ -6,6 +6,7 @@ import logging
 from dataclasses import dataclass
 from typing import Any, ClassVar
 
+import numpy as np
 import pandas as pd
 
 from tradingbot.utils.botclass import Bot
@@ -16,6 +17,128 @@ from tradingbot.utils.ts151 import universes
 from tradingbot.utils.ts151.common import rebalance_due
 
 logger = logging.getLogger(__name__)
+
+
+class _ClosesBuffer:
+    """Append-only wide close-price table equal to `closes_frame(datas, tickers)`.
+
+    Why it exists: the backtester calls targetWeights once per bar with `datas` truncated at that
+    bar. Rebuilding the wide frame each time is quadratic in history length. It was 82% of
+    runtime, and hours for an S&P 500 universe.
+
+    How it works: this keeps a growing NumPy array and, per call, reads only the rows each ticker
+    gained (O(1) per ticker when the axis is already datetime64). `update` returns False when it
+    cannot prove an append is equivalent, and the caller rebuilds from scratch. That happens when:
+    - a ticker shrinks (a new run or another dataset), or grows by more than `MAX_STEP` rows;
+    - a ticker gains or loses data entirely;
+    - the row at a ticker's previously-last position no longer has the same timestamp and close
+      (a different dataset of equal or greater length);
+    - a new row is not strictly after the newest stored timestamp.
+    `tests/test_ts151_base.py` pins `frame()` to `closes_frame` bar by bar.
+    """
+
+    MAX_STEP = 64
+
+    def __init__(self, tickers: list[str] | tuple[str, ...], datas: dict[str, pd.DataFrame]):
+        self.tickers = tuple(tickers)
+        full = closes_frame(datas, list(self.tickers))
+        self.cols = list(full.columns)
+        self.col_pos = {c: i for i, c in enumerate(self.cols)}
+        self.n = len(full)
+        self.index_name = full.index.name
+        self.ts = np.array(full.index.values)
+        self.vals = np.array(full.to_numpy(dtype=float), dtype=float).reshape(self.n, len(self.cols))
+        self.lens: dict[str, int] = {}
+        self.anchors: dict[str, tuple[np.datetime64, float]] = {}
+        for t in self.tickers:
+            d = datas.get(t)
+            if d is not None and not d.empty and "close" in d.columns:
+                ax, cl = self._arrays(d)
+                self.lens[t] = len(d)
+                self.anchors[t] = (ax[-1], cl[-1])
+
+    @staticmethod
+    def _arrays(d: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
+        """(tz-naive datetime64 axis, float closes) of a ticker frame; views when already datetime64."""
+        axis = d["timestamp"] if "timestamp" in d.columns else d.index
+        if axis.dtype.kind == "M" and getattr(axis.dtype, "tz", None) is None:
+            ax = np.asarray(axis.to_numpy())
+        else:
+            idx = pd.DatetimeIndex(pd.to_datetime(axis))
+            ax = (idx.tz_convert(None) if idx.tz is not None else idx).values
+        return ax, np.asarray(d["close"].to_numpy(), dtype=float)
+
+    @staticmethod
+    def _same(ax: np.ndarray, cl: np.ndarray, i: int, anchor: tuple[np.datetime64, float]) -> bool:
+        a_ts, a_cl = anchor
+        return bool(ax[i] == a_ts) and (cl[i] == a_cl or (np.isnan(cl[i]) and np.isnan(a_cl)))
+
+    def update(self, datas: dict[str, pd.DataFrame]) -> bool:
+        if not self.cols:
+            return False
+        new: dict[str, tuple[np.ndarray, np.ndarray]] = {}
+        lens: dict[str, int] = {}
+        anchors: dict[str, tuple[np.datetime64, float]] = {}
+        for t in self.tickers:
+            d = datas.get(t)
+            if d is None or d.empty or "close" not in d.columns:
+                if t in self.lens:
+                    return False
+                continue
+            n, prev = len(d), self.lens.get(t)
+            if prev is None or n < prev or n - prev > self.MAX_STEP:
+                return False
+            ax, cl = self._arrays(d)
+            if not self._same(ax, cl, prev - 1, self.anchors[t]):
+                return False
+            if n == prev:
+                continue
+            ts, vals = ax[prev:], cl[prev:]
+            lens[t] = n
+            anchors[t] = (ax[-1], cl[-1])
+            keep = ~np.isnan(vals)
+            ts, vals = ts[keep], vals[keep]
+            if not len(ts):
+                continue
+            if t not in self.col_pos:
+                return False
+            if len(np.unique(ts)) != len(ts):
+                return False
+            new[t] = (ts.astype(self.ts.dtype), vals)
+        if new:
+            union = np.unique(np.concatenate([ts for ts, _ in new.values()]))
+            if self.n and union[0] <= self.ts[self.n - 1]:
+                return False
+            block = np.full((len(union), len(self.cols)), np.nan)
+            for t, (ts, vals) in new.items():
+                block[np.searchsorted(union, ts), self.col_pos[t]] = vals
+            self._append(union, block)
+        self.lens.update(lens)
+        self.anchors.update(anchors)
+        return True
+
+    def _append(self, ts: np.ndarray, block: np.ndarray) -> None:
+        need = self.n + len(ts)
+        if need > len(self.ts):
+            cap = max(need, 2 * len(self.ts), 256)
+            grown_ts = np.empty(cap, dtype=self.ts.dtype)
+            grown_ts[: self.n] = self.ts[: self.n]
+            grown_vals = np.full((cap, len(self.cols)), np.nan)
+            grown_vals[: self.n] = self.vals[: self.n]
+            self.ts, self.vals = grown_ts, grown_vals
+        self.ts[self.n : need] = ts
+        self.vals[self.n : need] = block
+        self.n = need
+
+    def frame(self) -> pd.DataFrame:
+        if not self.cols:
+            return pd.DataFrame()
+        return pd.DataFrame(
+            self.vals[: self.n],
+            index=pd.DatetimeIndex(self.ts[: self.n], name=self.index_name),
+            columns=self.cols,
+            copy=False,
+        )
 
 
 @dataclass(frozen=True)
@@ -123,9 +246,20 @@ class TS151Bot(Bot):
         else:
             self.SHORTABLE = ()
 
+    def _closes(self) -> pd.DataFrame:
+        """`closes_frame(self.datas, self.tickers)`, maintained incrementally (`_ClosesBuffer`).
+
+        Returns a view of the buffer; `targetWeights` copies it before handing it to `signal`.
+        """
+        buf = getattr(self, "_closes_buf", None)
+        if buf is None or buf.tickers != tuple(self.tickers) or not buf.update(self.datas):
+            buf = _ClosesBuffer(self.tickers, self.datas)
+            self._closes_buf = buf
+        return buf.frame()
+
     def targetWeights(self, rows: dict[str, pd.Series]) -> dict[str, float] | None:
         """Calculate target portfolio weights across the universe."""
-        closes = closes_frame(self.datas, self.tickers)
+        closes = self._closes()
         if closes.empty:
             return {}
 
@@ -137,7 +271,7 @@ class TS151Bot(Bot):
             return None
 
         ctx = Ctx(
-            closes=closes,
+            closes=closes.copy(),  # signals may mutate; never hand out the buffer itself
             datas=self.datas,
             as_of=closes.index[-1],
             universe=self.universe_list,

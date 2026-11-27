@@ -37,6 +37,7 @@ def load_fundamentals(
                     "tag",
                     "unit",
                     "period_end",
+                    "duration_days",
                     "filed",
                     "value",
                     "form",
@@ -52,6 +53,7 @@ def load_fundamentals(
                 "tag": r.tag,
                 "unit": r.unit,
                 "period_end": pd.to_datetime(r.period_end),
+                "duration_days": int(r.duration_days),
                 "filed": pd.to_datetime(r.filed),
                 "value": float(r.value),
                 "form": r.form,
@@ -63,6 +65,20 @@ def load_fundamentals(
         return pd.DataFrame(data)
 
 
+QUARTER_DAYS = (80, 100)  # a fiscal quarter is 84-98 days; YTD (~180/270) and annual (~365) are excluded
+
+
+def _instant_or_quarter(frame: pd.DataFrame) -> pd.DataFrame:
+    """Keep instant facts and ~3-month flow facts; drop year-to-date and annual flow facts.
+
+    A frame without `duration_days` (hand-built in tests) is treated as all-instant.
+    """
+    if "duration_days" not in frame.columns:
+        return frame
+    d = frame["duration_days"].fillna(0)
+    return frame[(d == 0) | d.between(*QUARTER_DAYS)]
+
+
 def pit_latest(
     frame: pd.DataFrame,
     as_of: Any,
@@ -70,9 +86,11 @@ def pit_latest(
 ) -> pd.DataFrame:
     """Point-in-time latest fundamental fact per (ticker, tag) as of `as_of`.
 
-    Keeps rows with `filed <= as_of` and `period_end >= as_of - max_age_days`.
+    Keeps rows with `filed <= as_of` and `period_end >= as_of - max_age_days`, using only instant
+    and quarterly facts (a flow tag's value is the latest quarter, never YTD or annual).
     Returns a wide DataFrame indexed by ticker with tags as columns.
     """
+    frame = _instant_or_quarter(frame)
     if frame.empty:
         return pd.DataFrame()
 
@@ -103,10 +121,12 @@ def pit_quarterly(
 ) -> pd.Series:
     """Point-in-time quarterly series for a given ticker and tag up to `as_of`.
 
-    Keeps only rows filed <= as_of. If multiple filings exist for the same period_end,
-    the last filing filed on or before as_of wins.
+    Keeps only rows filed <= as_of, and only instant or ~3-month facts. Fiscal Q4 is therefore
+    usually absent, since 10-Ks report the year, not the quarter. If multiple filings exist for
+    the same period_end, the last filing filed on or before as_of wins.
     Returns a Series indexed by period_end sorted chronologically.
     """
+    frame = _instant_or_quarter(frame)
     if frame.empty:
         return pd.Series(dtype=float)
 
