@@ -278,34 +278,34 @@ def replay_state(
     n = len(long_enter)
     state = 0
 
-    def _val(seq: Any, i: int) -> Any:
+    # Positional values as plain lists plus one vectorised NaN mask per input. Bots call this once
+    # per bar over the whole history, so per-element pandas access made backtests quadratic in
+    # slow pandas calls (83% of a curve-spread backtest).
+    def _vals(seq: Any) -> tuple[list[Any], list[bool]] | None:
         if seq is None:
             return None
-        if hasattr(seq, "iloc"):
-            return seq.iloc[i]
-        return seq[i]
+        arr = seq.to_numpy() if hasattr(seq, "to_numpy") else np.asarray(list(seq), dtype=object)
+        return arr.tolist(), pd.isna(arr).tolist()
+
+    le_v, lx_v = _vals(long_enter), _vals(long_exit)
+    se_v, sx_v = _vals(short_enter), _vals(short_exit)
 
     for i in range(n):
-        le = _val(long_enter, i)
-        lx = _val(long_exit, i)
-        se = _val(short_enter, i)
-        sx = _val(short_exit, i)
-
         # Check for NaN / None in active inputs
-        if pd.isna(le) or pd.isna(lx):
+        if le_v[1][i] or lx_v[1][i]:
             state = 0
             continue
-        if short_enter is not None and pd.isna(se):
+        if se_v is not None and se_v[1][i]:
             state = 0
             continue
-        if short_exit is not None and pd.isna(sx):
+        if sx_v is not None and sx_v[1][i]:
             state = 0
             continue
 
-        b_le = bool(le)
-        b_lx = bool(lx)
-        b_se = bool(se) if se is not None else False
-        b_sx = bool(sx) if sx is not None else False
+        b_le = bool(le_v[0][i])
+        b_lx = bool(lx_v[0][i])
+        b_se = bool(se_v[0][i]) if se_v is not None else False
+        b_sx = bool(sx_v[0][i]) if sx_v is not None else False
 
         if state == 1:
             if b_lx:

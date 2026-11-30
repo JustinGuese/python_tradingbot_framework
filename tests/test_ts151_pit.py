@@ -396,6 +396,24 @@ def test_parse_form_index_lines():
     assert candidates[2]["accession"] == "0000987654-24-000123"
 
 
+def test_parse_form_index_lines_wide_2006_layout():
+    """Older full-index files use wider columns; fixed offsets cut the date into the path."""
+    sample_index = (
+        "Form Type        Company Name                                                  CIK         Date Filed  File Name\n"
+        "-----------------------------------------------------------------------------------------------------------------\n"
+        "DEFM14A          ALBERTO CULVER CO                                             3327        2006-10-13  "
+        "edgar/data/3327/0001193125-06-207440.txt          \n"
+        "SC TO-T          SOME BIDDER  INC                                              1292215     2006-10-23  "
+        "edgar/data/1292215/0001193125-06-212954.txt       \n"
+    )
+    c = merger_scan.parse_form_index_lines(sample_index)
+    assert [x["base_form"] for x in c] == ["DEFM14A", "SC TO-T"]
+    assert c[0]["company_name"] == "ALBERTO CULVER CO"
+    assert c[0]["filing_date"] == "2006-10-13"
+    assert c[1]["cik"] == 1292215
+    assert c[1]["file_name"] == "edgar/data/1292215/0001193125-06-212954.txt"
+
+
 def test_resolve_filing_target_defm14a():
     """For DEFM14A, the filer is the target company."""
     cand = {

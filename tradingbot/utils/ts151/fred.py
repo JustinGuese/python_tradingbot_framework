@@ -27,7 +27,45 @@ def default_lag(series_id: str) -> int:
     return 1
 
 
+# Results served from the on-disk cache, keyed by everything that shapes them (including the cache
+# file's mtime and today's date, so the staleness check still runs once per day). A backtest calls
+# fred_series on every bar; re-reading the pickle and redoing the checks cost ~13% of a rates run.
+_MEMO: dict[tuple, pd.Series] = {}
+
+
 def fred_series(
+    series_id: str,
+    lag_days: int | None = None,
+    start: str = "1990-01-01",
+    cache_dir: Path | str | None = None,
+    refresh: bool = False,
+    max_staleness_days: int | None = None,
+) -> pd.Series:
+    """Download or load cached public series from FRED with publication lag applied.
+
+    See `_fred_series`; this adds an in-process memo of cache-file hits.
+    """
+    if lag_days is None:
+        lag_days = default_lag(series_id)
+    cache_file = Path(cache_dir or os.environ.get("CACHE_DIR", "/tmp")) / f"fred_{series_id}.pkl"
+    try:
+        mtime = cache_file.stat().st_mtime_ns
+    except OSError:
+        mtime = None
+    today = pd.Timestamp.now(tz="UTC").date()
+    key = (series_id, lag_days, start, str(cache_file), mtime, max_staleness_days, today)
+    if not refresh and mtime is not None and key in _MEMO:
+        return _MEMO[key].copy()
+    out = _fred_series(series_id, lag_days, start, cache_dir, refresh, max_staleness_days)
+    try:
+        mtime_after = cache_file.stat().st_mtime_ns
+    except OSError:
+        return out
+    _MEMO[(series_id, lag_days, start, str(cache_file), mtime_after, max_staleness_days, today)] = out.copy()
+    return out
+
+
+def _fred_series(
     series_id: str,
     lag_days: int | None = None,
     start: str = "1990-01-01",

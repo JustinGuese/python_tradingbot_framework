@@ -115,18 +115,23 @@ def parse_form_index_lines(content: str) -> list[dict[str, Any]]:
                 data_lines_started = True
             continue
 
-        if len(line) < 99:
+        # Column widths differ between index files (2006: form 17 wide, CIK at 79; recent: form 12
+        # wide, CIK at 74), so fixed offsets cut dates and paths. CIK, date and path never contain
+        # whitespace: take them from the right. The form type (may hold single spaces, "SC TO-T")
+        # is separated from the company name by a run of 2+ spaces.
+        parts = line.rstrip().rsplit(None, 3)
+        if len(parts) != 4:
             continue
-
-        form_type = line[0:12].strip()
+        head, cik_str, date_str, file_name = parts
+        if not file_name.startswith("edgar/"):
+            continue
+        head_parts = re.split(r"\s{2,}", head.strip(), maxsplit=1)
+        if len(head_parts) != 2:
+            continue
+        form_type, company_name = head_parts[0].strip(), head_parts[1].strip()
         base_form = form_type.split("/")[0].strip().upper()
         if base_form not in TARGET_FORMS and form_type.upper() not in TARGET_FORMS:
             continue
-
-        company_name = line[12:74].strip()
-        cik_str = line[74:86].strip()
-        date_str = line[86:98].strip()
-        file_name = line[98:].strip()
 
         try:
             cik = int(cik_str)

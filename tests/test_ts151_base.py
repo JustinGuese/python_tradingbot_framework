@@ -314,6 +314,55 @@ def test_replay_state_exact_match():
     )
 
 
+def _replay_state_reference(le, lx, se=None, sx=None) -> int:
+    """The original element-by-element replay_state, kept as the oracle for the fast version."""
+
+    def val(seq, i):
+        if seq is None:
+            return None
+        return seq.iloc[i] if hasattr(seq, "iloc") else seq[i]
+
+    state = 0
+    for i in range(len(le)):
+        a, b, c, d = val(le, i), val(lx, i), val(se, i), val(sx, i)
+        if pd.isna(a) or pd.isna(b) or (se is not None and pd.isna(c)) or (sx is not None and pd.isna(d)):
+            state = 0
+            continue
+        a, b = bool(a), bool(b)
+        c = bool(c) if c is not None else False
+        d = bool(d) if d is not None else False
+        if state == 1:
+            if b:
+                state = -1 if c else 0
+        elif state == -1:
+            if d:
+                state = 1 if a else 0
+        elif a and not c:
+            state = 1
+        elif c and not a:
+            state = -1
+    return state
+
+
+def test_replay_state_matches_reference_on_random_histories():
+    rng = np.random.default_rng(7)
+    idx = pd.date_range("2020-01-01", periods=60)
+    for trial in range(300):
+        cols = []
+        for _ in range(4):
+            v = (rng.random(60) < rng.uniform(0.05, 0.5)).astype(object)
+            if trial % 3 == 0:
+                v[rng.random(60) < 0.05] = np.nan
+            cols.append(v)
+        as_series = trial % 2 == 0
+        seqs = [pd.Series(c, index=idx) if as_series else list(c) for c in cols]
+        if trial % 5 == 0:
+            seqs[2] = seqs[3] = None
+        for k in (1, 17, 60):
+            cut = [None if s is None else s[:k] for s in seqs]
+            assert common.replay_state(*cut) == _replay_state_reference(*cut), (trial, k)
+
+
 # ------------------------------------------------------------------
 # 7. Common helpers unit tests
 # ------------------------------------------------------------------
