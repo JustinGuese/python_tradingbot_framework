@@ -39,7 +39,8 @@ from pathlib import Path
 
 SCRATCH = Path(os.environ.get("TS151_SCRATCH", "/tmp/ts151_bt"))
 PRICES = SCRATCH / "prices"
-RESULTS = SCRATCH / "results"
+RESULTS = Path(os.environ.get("TS151_RESULTS", SCRATCH / "results"))
+SERIES = SCRATCH / "series"
 OUT_DOC = Path("docs/backtests/ts151-2026-11.md")
 START = "1993-01-01"
 # backtest_bot steps over the INTERSECTION of all tickers' dates, so one young constituent would cut a
@@ -61,6 +62,11 @@ def _no_bot_rows() -> None:
     from tradingbot.utils.bot_repository import BotRepository
 
     BotRepository.create_or_get_bot = staticmethod(lambda *a, **k: None)
+    # Bot.__init__ runs init_db (create_all + column sync) on every instance. The tables already
+    # exist, and skipping it keeps price-only bots off the database entirely.
+    from tradingbot.utils import botclass
+
+    botclass.init_db = lambda: None
 
 
 def bot_modules() -> list[str]:
@@ -209,6 +215,9 @@ def run_one(module: str) -> dict:
     eq = eq[~eq.index.duplicated(keep="last")]
     out = _stats(eq, qqq_close)
     trades = res.get("trades") or []
+    # Daily equity and the trade log, for blends and overlays (onetime_ts151_overlay.py).
+    SERIES.mkdir(parents=True, exist_ok=True)
+    pd.to_pickle({"equity": eq, "trades": trades, "tickers": list(bot.tickers)}, SERIES / f"{module}.pkl")
     out.update(
         {
             "module": module,
