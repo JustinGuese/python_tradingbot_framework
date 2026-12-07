@@ -129,6 +129,16 @@ class BotRepository:
         return session.query(BotModel).filter_by(name=name).with_for_update().one()
 
     @staticmethod
+    def set_cash_nav(name: str, nav: float) -> None:
+        """
+        Set a cash-only bot's value, for books whose positions live outside the
+        `bots` row (PerpCarryPaperBot). Raises if the bot does not exist.
+        """
+        with get_db_session() as session:
+            bot = BotRepository.get_bot_locked(session, name)
+            bot.portfolio = {"USD": float(nav)}
+
+    @staticmethod
     def update_bot(bot: BotModel, session: Session | None = None) -> BotModel:
         """
         Update bot state in database.

@@ -1366,3 +1366,29 @@ class MergerEvent(Base):
     form: Mapped[str] = mapped_column(String, nullable=False)
     filed_at: Mapped[datetime] = mapped_column(DateTime, index=True, nullable=False)
     created_at: Mapped[datetime | None] = mapped_column(DateTime, default=_utcnow_naive)
+
+
+class PerpFunding(Base):
+    """Hourly funding of a Hyperliquid equity perp (utils/perp_data.py). Positive: longs pay shorts."""
+
+    __tablename__ = "perp_funding"
+
+    coin: Mapped[str] = mapped_column(String, primary_key=True)
+    ts: Mapped[datetime] = mapped_column(DateTime, primary_key=True)  # naive UTC
+    funding_rate: Mapped[float] = mapped_column(Float, nullable=False)  # per hour, not annualised
+    premium: Mapped[float] = mapped_column(Float, nullable=False)  # perp vs oracle, as a fraction
+
+
+class PerpCandle(Base):
+    """Perp OHLCV bars. The API keeps only the newest 5000 bars per interval, so they are stored."""
+
+    __tablename__ = "perp_candles"
+
+    coin: Mapped[str] = mapped_column(String, primary_key=True)
+    interval: Mapped[str] = mapped_column(String, primary_key=True)
+    ts: Mapped[datetime] = mapped_column(DateTime, primary_key=True)  # bar OPEN, naive UTC
+    open: Mapped[float] = mapped_column(Float, nullable=False)
+    high: Mapped[float] = mapped_column(Float, nullable=False)
+    low: Mapped[float] = mapped_column(Float, nullable=False)
+    close: Mapped[float] = mapped_column(Float, nullable=False)
+    volume: Mapped[float] = mapped_column(Float, nullable=False)  # in shares
