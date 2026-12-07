@@ -24,6 +24,8 @@ PAPER_CAPITAL = 10_000.0
 # its backtest is not evidence: this forward record is the test.
 PAPER_RULES = perp_carry.CarryRules(window_hours=336, leverage=1.5)
 MAX_DATA_AGE = timedelta(hours=12)
+# A replay over a half-backfilled universe records a book that never existed.
+MIN_UNIVERSE_COVERAGE = 0.9
 
 
 class PerpCarryPaperBot(Bot):
@@ -41,6 +43,14 @@ class PerpCarryPaperBot(Bot):
             raise RuntimeError(f"Perp funding is stale (newest {newest}): is perpsnapshot running?")
 
         loaded = [c for c in coins if c in funding and c in candles]
+        warmup = datetime.combine(PAPER_START, datetime.min.time()) - timedelta(hours=PAPER_RULES.window_hours)
+        covered = [
+            c
+            for c in loaded
+            if all(d[c].index.min() <= warmup and now - d[c].index.max() <= MAX_DATA_AGE for d in (funding, candles))
+        ]
+        if len(covered) < MIN_UNIVERSE_COVERAGE * len(coins):
+            raise RuntimeError(f"Only {len(covered)}/{len(coins)} perps have complete data: backfill unfinished?")
         dividends, splits = perp_data.stock_events(loaded, since)
         for coin in loaded:
             candles[coin], unmatched = perp_carry.split_adjust(candles[coin], splits[coin])

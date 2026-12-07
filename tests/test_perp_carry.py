@@ -74,6 +74,7 @@ def test_paper_bot_persists_its_nav_and_does_not_compound_on_rerun(sqlite_db, db
     now = datetime.now(UTC).replace(tzinfo=None, minute=0, second=0, microsecond=0)
     funding, candles = market(2e-5, start=now.date() - timedelta(days=30), end=now)
     monkeypatch.setattr("tradingbot.utils.botclass.init_db", lambda: None)
+    monkeypatch.setattr(perp_data, "PERP_EQUITY_UNIVERSE", {COIN: "NVDA"})
     monkeypatch.setattr(perpcarrypaperbot, "PAPER_START", now.date() - timedelta(days=10))
     monkeypatch.setattr(perp_data, "load_funding", lambda *a: funding)
     monkeypatch.setattr(perp_data, "load_candles", lambda *a: {c: f.copy() for c, f in candles.items()})
@@ -91,3 +92,8 @@ def test_paper_bot_persists_its_nav_and_does_not_compound_on_rerun(sqlite_db, db
     bot.makeOneIteration()
     assert first != 10_000
     assert stored() == pytest.approx(first)
+
+    # A coin still missing its backfill stops the run instead of recording a partial book.
+    monkeypatch.setattr(perp_data, "PERP_EQUITY_UNIVERSE", {COIN: "NVDA", "xyz:AMD": "AMD"})
+    with pytest.raises(RuntimeError, match="1/2 perps"):
+        bot.makeOneIteration()

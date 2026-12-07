@@ -76,8 +76,8 @@ The default run's liquidations:
 
 Ranking by funding picks volatile names. After a rally the top-up is still in transit, the next
 leg up liquidates the short, and the shares then sit unhedged until the next session. The model
-forfeits all remaining margin and triggers on 4h trade-price highs. Hyperliquid liquidates on a
-smoother mark price and can return part of the margin, so these losses lean pessimistic.
+forfeits all remaining margin and triggers on 4h trade-price highs. How Hyperliquid actually
+liquidates (which price, how much margin comes back) was not checked.
 
 ## One name, always on
 
@@ -112,9 +112,10 @@ top-up liquidates much sooner.
 
 The simulator prices the stock from the perp and its recorded premium. Against real closes
 (summer days, when a 4h bar ends at the NYSE close), the median name's perp-to-stock gap has a
-standard deviation of 12.1 bp, against 2.6 bp of funding per day. The gap
-reverts, so it barely moves long-run return, but **real daily marks are noisier than the
-simulated ones and the daily t-statistic above is optimistic**.
+standard deviation of 12.1 bp, against 2.6 bp of funding per day. The
+simulation does not include that noise, so **real daily marks are noisier and the daily
+t-statistic above is optimistic**. Whether the gap averages out over a holding period was not
+measured.
 
 ## After German corporate tax (30%, UNVERIFIED, ask a Steuerberater)
 
