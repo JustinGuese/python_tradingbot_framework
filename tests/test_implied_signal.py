@@ -226,3 +226,22 @@ def test_study_simulation_and_ic_synthetic():
     assert len(curve) > 0
     assert trades > 0
     assert len(bench) == len(curve)
+
+
+def test_staggered_fetch_stamps_form_one_snapshot_per_day():
+    """The capture stamps each name and expiry separately; a day is still one cross-section."""
+    base = datetime.datetime(2026, 1, 9, 19, 45)
+    chains = []
+    for i, name in enumerate(["AAPL", "MSFT", "NVDA"]):
+        near = _make_synthetic_chain(name, base + datetime.timedelta(seconds=i), 100.0, 0.30, 0.25, 0.04)
+        # a long-dated expiry fetched last must not hide the ~30 DTE one
+        far = near.copy()
+        far["expiration"] = near["expiration"] + pd.Timedelta(days=500)
+        far["snapshot_at"] = near["snapshot_at"] + pd.Timedelta(milliseconds=500)
+        chains += [near, far]
+
+    sigs = compute_snapshot_signals(pd.concat(chains, ignore_index=True), target_dte=30)
+
+    assert sorted(sigs["underlying"]) == ["AAPL", "MSFT", "NVDA"]
+    assert sigs["snapshot_at"].nunique() == 1
+    assert (sigs["dte"] < 65).all()

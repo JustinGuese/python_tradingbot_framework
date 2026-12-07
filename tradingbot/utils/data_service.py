@@ -310,8 +310,8 @@ class DataService:
         """
         data = self.get_yf_data(symbol, interval, period, save_to_db)
 
-        # Defensive check: TA library's ADX requires at least 15 rows of data
-        MIN_ROWS_FOR_TA = 15
+        # TA library's ADX (window 14) raises IndexError below 2 * window rows
+        MIN_ROWS_FOR_TA = 28
         if len(data) < MIN_ROWS_FOR_TA:
             logger.warning(
                 "Insufficient data for TA (%d rows, need %d). Skipping TA features.", len(data), MIN_ROWS_FOR_TA

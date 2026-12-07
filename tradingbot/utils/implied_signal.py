@@ -66,11 +66,12 @@ def compute_snapshot_signals(
     df["option_type"] = df["option_type"].astype(str).str.upper().str[0]
     df["strike"] = pd.to_numeric(df["strike"], errors="coerce")
 
-    # If requested, keep only the latest snapshot per day per underlying
+    # One snapshot per underlying per day. The capture stamps every fetch (name and
+    # expiry) separately, so keep each contract's latest quote and stamp it with the day.
     if one_snapshot_per_day:
-        snap_date = df["snapshot_at"].dt.date
-        latest_snaps = df.groupby(["underlying", snap_date])["snapshot_at"].transform("max")
-        df = df[df["snapshot_at"] == latest_snaps]
+        df = df.sort_values("snapshot_at", kind="stable")
+        df["snapshot_at"] = df["snapshot_at"].dt.normalize()
+        df = df.drop_duplicates(["underlying", "snapshot_at", "expiration", "option_type", "strike"], keep="last")
 
     # Effective IV: use implied_volatility if > 0, else mid IV if available
     if "implied_volatility" in df.columns:

@@ -102,6 +102,8 @@ class OptionImpliedSignalBot(Bot):
             logger.info("OptionImpliedSignalBot: no active positions to rebalance")
             return 0
 
+        # rebalancePortfolio needs weights summing to 1: fewer than top_n names leaves cash
+        weights["USD"] = max(0.0, 1.0 - sum(weights.values()))
         logger.info("OptionImpliedSignalBot target weights: %s", weights)
         self.rebalancePortfolio(weights, onlyOver50USD=True)
         return 0
