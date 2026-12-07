@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from typing import Any, ClassVar
 
+from tradingbot.utils.runner import run_bot
 from tradingbot.utils.ts151.base import Ctx, TS151Bot
 from tradingbot.utils.ts151.signals_volfx import variance_swap_signal
 
@@ -101,3 +102,7 @@ class TS151VarianceSwapBot(TS151Bot):
             long_only=bool(self.long_only),
             inverse_ticker=str(self.inverse_ticker),
         )
+
+
+if __name__ == "__main__":
+    run_bot(TS151VarianceSwapBot)

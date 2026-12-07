@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 from typing import Any, ClassVar
 
+from tradingbot.utils.runner import run_bot
 from tradingbot.utils.ts151.base import Ctx, TS151Bot
 from tradingbot.utils.ts151.signals_rates import bond_carry_weights, load_fred_treasury_yields
 
@@ -70,3 +71,7 @@ class TS151BondCarryBot(TS151Bot):
             k=int(self.k),
             gross=float(self.gross),
         )
+
+
+if __name__ == "__main__":
+    run_bot(TS151BondCarryBot)

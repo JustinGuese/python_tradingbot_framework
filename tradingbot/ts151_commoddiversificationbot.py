@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 from typing import Any, ClassVar
 
+from tradingbot.utils.runner import run_bot
 from tradingbot.utils.ts151.base import Ctx, TS151Bot
 from tradingbot.utils.ts151.signals_commod import commod_diversification_weights
 
@@ -61,3 +62,7 @@ class TS151CommodDiversificationBot(TS151Bot):
             return None
 
         return {str(k): float(v) for k, v in w_series.items()}
+
+
+if __name__ == "__main__":
+    run_bot(TS151CommodDiversificationBot)

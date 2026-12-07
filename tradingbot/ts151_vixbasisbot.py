@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from typing import Any, ClassVar
 
+from tradingbot.utils.runner import run_bot
 from tradingbot.utils.ts151.base import Ctx, TS151Bot
 from tradingbot.utils.ts151.signals_volfx import vix_basis_signal
 
@@ -92,3 +93,7 @@ class TS151VixBasisBot(TS151Bot):
             weight=float(self.weight),
             long_only=bool(self.long_only),
         )
+
+
+if __name__ == "__main__":
+    run_bot(TS151VixBasisBot)

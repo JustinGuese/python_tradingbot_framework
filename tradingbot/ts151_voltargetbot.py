@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import Any, ClassVar
 
+from tradingbot.utils.runner import run_bot
 from tradingbot.utils.ts151.base import Ctx, TS151Bot
 from tradingbot.utils.ts151.signals_volfx import vol_target_signal
 
@@ -84,3 +85,7 @@ class TS151VolTargetBot(TS151Bot):
             band=float(self.band),
             annualization_factor=float(self.annualization_factor),
         )
+
+
+if __name__ == "__main__":
+    run_bot(TS151VolTargetBot)

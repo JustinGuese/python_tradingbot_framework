@@ -18,6 +18,7 @@ from typing import Any, ClassVar
 
 import yfinance as yf
 
+from tradingbot.utils.runner import run_bot
 from tradingbot.utils.ts151.base import Ctx, TS151Bot
 from tradingbot.utils.ts151.common import is_live_as_of
 from tradingbot.utils.ts151.signals_commod import roll_yield_scores, topk_bottomk
@@ -173,3 +174,7 @@ class TS151RollYieldBot(TS151Bot):
             long_only=self.long_only,
             gross=self.gross,
         )
+
+
+if __name__ == "__main__":
+    run_bot(TS151RollYieldBot)

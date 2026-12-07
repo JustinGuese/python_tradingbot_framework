@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from typing import Any, ClassVar
 
+from tradingbot.utils.runner import run_bot
 from tradingbot.utils.ts151.base import Ctx, TS151Bot
 from tradingbot.utils.ts151.signals_volfx import dollar_carry_signal
 
@@ -71,3 +72,7 @@ class TS151DollarCarryBot(TS151Bot):
             gross=float(self.gross),
             lag_days=int(self.lag_days),
         )
+
+
+if __name__ == "__main__":
+    run_bot(TS151DollarCarryBot)

@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 from typing import Any, ClassVar
 
+from tradingbot.utils.runner import run_bot
 from tradingbot.utils.ts151.base import Ctx, TS151Bot
 from tradingbot.utils.ts151.signals_rates import mbs_signal
 
@@ -68,3 +69,7 @@ class TS151MbsBot(TS151Bot):
             duration_ief=float(self.duration_ief),
             gross=float(self.gross),
         )
+
+
+if __name__ == "__main__":
+    run_bot(TS151MbsBot)

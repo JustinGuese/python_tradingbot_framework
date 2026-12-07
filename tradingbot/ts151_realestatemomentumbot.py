@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any, ClassVar
 
+from tradingbot.utils.runner import run_bot
 from tradingbot.utils.ts151.base import Ctx, TS151Bot
 from tradingbot.utils.ts151.signals_macro import real_estate_momentum_weights
 
@@ -63,3 +64,7 @@ class TS151RealEstateMomentumBot(TS151Bot):
             k=self.k,
             gross=float(self.MAX_GROSS),
         )
+
+
+if __name__ == "__main__":
+    run_bot(TS151RealEstateMomentumBot)

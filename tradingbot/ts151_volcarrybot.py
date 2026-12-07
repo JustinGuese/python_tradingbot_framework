@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from typing import Any, ClassVar
 
+from tradingbot.utils.runner import run_bot
 from tradingbot.utils.ts151.base import Ctx, TS151Bot
 from tradingbot.utils.ts151.signals_volfx import vol_carry_signal
 
@@ -94,3 +95,7 @@ class TS151VolCarryBot(TS151Bot):
             window=int(self.window),
             max_hedge=float(self.max_hedge),
         )
+
+
+if __name__ == "__main__":
+    run_bot(TS151VolCarryBot)

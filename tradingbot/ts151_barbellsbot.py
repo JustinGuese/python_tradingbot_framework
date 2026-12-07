@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 from typing import Any, ClassVar
 
+from tradingbot.utils.runner import run_bot
 from tradingbot.utils.ts151.base import Ctx, TS151Bot
 from tradingbot.utils.ts151.signals_rates import barbell_weights
 
@@ -60,3 +61,7 @@ class TS151BarbellsBot(TS151Bot):
             long_asset=str(self.long_asset),
             gross=float(self.gross),
         )
+
+
+if __name__ == "__main__":
+    run_bot(TS151BarbellsBot)

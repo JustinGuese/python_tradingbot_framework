@@ -22,6 +22,7 @@ import glob
 import importlib
 import inspect
 import math
+import re
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -662,3 +663,11 @@ def test_fred_series_raises_on_stale_series(monkeypatch):
 
     with pytest.raises(RuntimeError, match="stale"):
         _real_fred_series("DGS10", cache_dir="/tmp/nonexistent_test_fred_cache", refresh=True)
+
+
+@pytest.mark.parametrize("bot_file", BOT_FILES, ids=lambda p: Path(p).stem)
+def test_bot_module_runs_its_bot_as_a_script(bot_file: str):
+    """The CronJob runs `python -m <module>`: without this the job exits 0 having done nothing."""
+    source = Path(bot_file).read_text()
+    classes = re.findall(r"^class (TS151\w+)\(", source, re.M)
+    assert re.search(rf'^if __name__ == "__main__":\n    run_bot\({classes[0]}\)', source, re.M)

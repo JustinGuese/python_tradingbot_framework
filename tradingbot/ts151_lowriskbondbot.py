@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 from typing import Any, ClassVar
 
+from tradingbot.utils.runner import run_bot
 from tradingbot.utils.ts151.base import Ctx, TS151Bot
 from tradingbot.utils.ts151.signals_rates import low_risk_bond_weights
 
@@ -59,3 +60,7 @@ class TS151LowRiskBondBot(TS151Bot):
             vol_window=int(self.vol_window),
             gross=float(self.gross),
         )
+
+
+if __name__ == "__main__":
+    run_bot(TS151LowRiskBondBot)

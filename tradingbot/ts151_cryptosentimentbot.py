@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any, ClassVar
 
+from tradingbot.utils.runner import run_bot
 from tradingbot.utils.ts151.base import Ctx, TS151Bot
 from tradingbot.utils.ts151.signals_macro import crypto_sentiment_weights, fetch_crypto_fng
 
@@ -81,3 +82,7 @@ class TS151CryptoSentimentBot(TS151Bot):
             buy_below=self.buy_below,
             contrarian=self.contrarian,
         )
+
+
+if __name__ == "__main__":
+    run_bot(TS151CryptoSentimentBot)

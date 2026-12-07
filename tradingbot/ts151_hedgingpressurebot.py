@@ -16,6 +16,7 @@ from typing import Any, ClassVar
 
 import pandas as pd
 
+from tradingbot.utils.runner import run_bot
 from tradingbot.utils.ts151 import data_api, universes
 from tradingbot.utils.ts151.base import Ctx, TS151Bot
 from tradingbot.utils.ts151.common import is_live_as_of
@@ -101,3 +102,7 @@ class TS151HedgingPressureBot(TS151Bot):
             return None
 
         return weights
+
+
+if __name__ == "__main__":
+    run_bot(TS151HedgingPressureBot)

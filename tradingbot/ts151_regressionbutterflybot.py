@@ -14,6 +14,7 @@ from __future__ import annotations
 import logging
 from typing import Any, ClassVar
 
+from tradingbot.utils.runner import run_bot
 from tradingbot.utils.ts151.base import Ctx, TS151Bot
 from tradingbot.utils.ts151.signals_rates import load_fred_spread_series, regression_butterfly_signal
 
@@ -84,3 +85,7 @@ class TS151RegressionButterflyBot(TS151Bot):
             body=str(self.body),
             wings=tuple(self.wings),
         )
+
+
+if __name__ == "__main__":
+    run_bot(TS151RegressionButterflyBot)

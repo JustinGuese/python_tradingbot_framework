@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Any, ClassVar
 
+from tradingbot.utils.runner import run_bot
 from tradingbot.utils.ts151.base import Ctx, TS151Bot
 from tradingbot.utils.ts151.signals_etfs import rsquared_rotation
 
@@ -82,3 +83,7 @@ class TS151RSquaredBot(TS151Bot):
             benchmark=str(self.benchmark),
             gross=float(self.gross),
         )
+
+
+if __name__ == "__main__":
+    run_bot(TS151RSquaredBot)

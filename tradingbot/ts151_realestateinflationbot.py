@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any, ClassVar
 
+from tradingbot.utils.runner import run_bot
 from tradingbot.utils.ts151 import fred
 from tradingbot.utils.ts151.base import Ctx, TS151Bot
 from tradingbot.utils.ts151.signals_macro import real_estate_inflation_weights
@@ -77,3 +78,7 @@ class TS151RealEstateInflationBot(TS151Bot):
             asset_rising=self.asset_rising,
             asset_falling=self.asset_falling,
         )
+
+
+if __name__ == "__main__":
+    run_bot(TS151RealEstateInflationBot)

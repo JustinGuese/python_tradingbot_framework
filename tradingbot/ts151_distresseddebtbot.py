@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 from typing import Any, ClassVar
 
+from tradingbot.utils.runner import run_bot
 from tradingbot.utils.ts151.base import Ctx, TS151Bot
 from tradingbot.utils.ts151.signals_rates import distressed_debt_signal
 
@@ -72,3 +73,7 @@ class TS151DistressedDebtBot(TS151Bot):
             cash_asset=str(self.cash_asset),
             gross=float(self.gross),
         )
+
+
+if __name__ == "__main__":
+    run_bot(TS151DistressedDebtBot)
