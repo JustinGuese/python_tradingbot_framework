@@ -19,6 +19,7 @@ import numpy as np
 import pandas as pd
 import yfinance as yf
 
+from tradingbot.perpcarrypaperbot import PAPER_RULES
 from tradingbot.utils import perp_data
 from tradingbot.utils.alpha_report import alpha_stats
 from tradingbot.utils.perp_carry import CarryRules, after_tax_gmbh, simulate, split_adjust
@@ -155,6 +156,7 @@ def delisted_dexes() -> str:
             except Exception as e:
                 lines.append(f"- `{dex}:{name}`: not available ({type(e).__name__})")
                 continue
+            rows = [r for r in rows if r["funding_rate"] or r["premium"]]  # zeros after delisting
             if not rows:
                 lines.append(f"- `{dex}:{name}`: no history served")
                 continue
@@ -186,12 +188,17 @@ def main() -> None:
         if unmatched:
             log.warning("%s: split %s without a perp jump", ticker, unmatched)
         gap = (at_nyse_close(candles[coin]) / closes[ticker] - 1).dropna()
-        if len(gap) < 10 or gap.abs().median() > 0.03:
+        if len(gap) < 10:
+            failed[ticker] = f"too new: {len(gap)} closes to check the mapping against"
+            del funding[coin], candles[coin]
+            continue
+        if gap.abs().median() > 0.03:
             failed[ticker] = f"perp does not track the stock (median gap {gap.abs().median():.1%}, n={len(gap)})"
             del funding[coin], candles[coin]
             continue
         summer = gap[[d for d in gap.index if 3 < d.month < 11]]
-        noise[ticker] = (summer.std() * 1e4, funding[coin]["funding_rate"].mean() * 24 * 1e4)
+        if len(summer) >= 20:
+            noise[ticker] = (summer.std() * 1e4, funding[coin]["funding_rate"].mean() * 24 * 1e4)
 
     end = max(c.index[-1] for c in candles.values()).date()
 
@@ -243,6 +250,33 @@ def main() -> None:
         if coin in funding:
             singles[ticker] = metrics(go(always, only=[coin]), qqq)
 
+    margin_rows = {}
+    for name, rules in {
+        "3x, 2-day top-up (default)": default,
+        "3x, same-day top-up": replace(default, transfer_delay_days=0),
+        "3x, tighter band 0.05": replace(default, rebalance_band=0.05),
+        "2x": replace(default, leverage=2.0),
+        "1.5x": replace(default, leverage=1.5),
+        "paper bot: 1.5x, 14-day window": PAPER_RULES,
+    }.items():
+        halves = [metrics(go(rules, last=SPLIT), qqq), metrics(go(rules, first=SPLIT), qqq)]
+        whole = metrics(go(rules), qqq)
+        margin_rows[name] = {
+            "first half": halves[0]["over T-bills %"],
+            "second half": halves[1]["over T-bills %"],
+            "whole": whole["over T-bills %"],
+            "max DD %": whole["max DD %"],
+            "liquidations": whole["liquidations"],
+        }
+
+    liquidation_lines = ["| name | when | opened | position result |", "|---|---|---|---|"]
+    for coin, when, _ in full_default.liquidations:
+        p = next(p for p in full_default.positions if p.coin == coin and p.entry <= when <= p.exit)
+        result = p.stock_pnl + p.perp_pnl + p.funding + p.dividends - p.fees
+        liquidation_lines.append(
+            f"| {coin[4:]} | {when:%Y-%m-%d} | {p.entry:%Y-%m-%d} | {result / CAPITAL:+.2%} of capital |"
+        )
+
     tax = after_tax_gmbh(full_default.positions)
     held = pd.Series([perp_data.PERP_EQUITY_UNIVERSE[p.coin] for p in full_default.positions]).value_counts()
     moves = weekend_moves(candles)
@@ -250,17 +284,20 @@ def main() -> None:
     noise_std = np.median([v[0] for v in noise.values()])
     noise_funding = np.median([v[1] for v in noise.values()])
 
-    t_oos = oos_default["t"]
-    excess_oos = oos_default["over T-bills %"]
-    if excess_oos <= 0:
-        verdict = "**No edge:** the default rules did not beat T-bills out of sample."
-    elif t_oos < 2:
-        verdict = f"**Unproven:** {excess_oos:+.1f}%/yr over T-bills out of sample, but t = {t_oos:.2f} < 2."
+    tested = oos_best if best_ships else oos_default
+    paper = margin_rows["paper bot: 1.5x, 14-day window"]
+    if tested["over T-bills %"] <= 0:
+        verdict = "**No edge in the pre-set test**"
+    elif tested["t"] < 2:
+        verdict = "**Unproven in the pre-set test**"
     else:
-        verdict = (
-            f"**Positive out of sample:** {excess_oos:+.1f}%/yr over T-bills, t = {t_oos:.2f}. "
-            "A carry shows a high t until its tail event arrives, so t alone does not make it safe."
-        )
+        verdict = "**Positive in the pre-set test**"
+    verdict += (
+        f": the best 3x rules returned {tested['over T-bills %']:+.1f}%/yr against T-bills out of sample "
+        f"(t = {tested['t']:.2f}).\n\n**The paper bot's 1.5x rules** returned {paper['whole']:+.1f}%/yr over T-bills "
+        f"({paper['first half']:+.1f}% and {paper['second half']:+.1f}% in the halves, {paper['liquidations']} "
+        "liquidations). The leverage was picked after seeing this data, so that is a hypothesis, not a result."
+    )
 
     tax_rows = "\n".join(f"| {k} | {v / CAPITAL * 100:+.2f}% |" for k, v in tax.items())
     doc = f"""# Equity-perp funding carry (long stock, short Hyperliquid perp)
@@ -272,7 +309,7 @@ candles from trade.xyz, {START} to {end}, {len(funding)} US stocks. Capital ${CA
 
 {verdict}
 
-{"The first-half winner beat the defaults out of sample and is the candidate to ship." if best_ships else "The first-half winner did not beat the defaults out of sample, so the defaults ship."}
+{"The first-half winner beat the defaults out of sample, so the paper bot uses its thresholds, at 1.5x instead of 3x (see the margin section)." if best_ships else "The first-half winner did not beat the defaults out of sample."}
 
 **CAGR** is what the money did, idle cash earning T-bills. **Over T-bills** is what the trade
 added, and it is what the paper bot records.
@@ -291,6 +328,22 @@ Where the return came from, in % of capital per year:
 
 Names the default book traded (positions opened): {", ".join(f"{k} {v}" for k, v in held.items())}.
 
+## Margin management decides the result
+
+Return over T-bills, %/yr. These runs were added after seeing the liquidations, so they
+explain the result; they are not a pre-registered test.
+
+{table(margin_rows, ["first half", "second half", "whole", "max DD %", "liquidations"])}
+
+The default run's liquidations:
+
+{chr(10).join(liquidation_lines)}
+
+Ranking by funding picks volatile names. After a rally the top-up is still in transit, the next
+leg up liquidates the short, and the shares then sit unhedged until the next session. The model
+forfeits all remaining margin and triggers on 4h trade-price highs. Hyperliquid liquidates on a
+smoother mark price and can return part of the margin, so these losses lean pessimistic.
+
 ## One name, always on
 
 No entry or exit rule. Which names to show was chosen today, so this table is descriptive, not a test.
@@ -302,7 +355,8 @@ No entry or exit rule. Which names to show was chosen today, so this table is de
 Perp high between Friday 20:00 UTC and Monday 12:00 UTC over Friday's 20:00 price,
 {len(moves):,} stock-weekends: median {moves["move"].median():.1%}, 99th percentile {moves["move"].quantile(0.99):.1%}.
 Worst: {", ".join(f"{r.coin[4:]} {r.move:+.0%} ({r.friday})" for r in worst.itertuples())}.
-At 3x the short liquidates after roughly a +27% move (10x-max names).
+A freshly sized 3x short liquidates after roughly a +27% move (10x-max names); one waiting for a
+top-up liquidates much sooner.
 
 ## How noisy are the marks?
 

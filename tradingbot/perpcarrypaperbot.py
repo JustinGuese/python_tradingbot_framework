@@ -20,7 +20,9 @@ logger = logging.getLogger(__name__)
 
 PAPER_START = date(2026, 12, 7)
 PAPER_CAPITAL = 10_000.0
-PAPER_RULES = perp_carry.CarryRules()
+# The 14-day window won the walk-forward. 1.5x was picked AFTER seeing that 3x liquidates, so
+# its backtest is not evidence: this forward record is the test.
+PAPER_RULES = perp_carry.CarryRules(window_hours=336, leverage=1.5)
 MAX_DATA_AGE = timedelta(hours=12)
 
 
