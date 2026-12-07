@@ -35,7 +35,7 @@ import yaml
 import tradingbot.utils.db as db_mod
 import tradingbot.utils.fx_carry as fx_carry
 from tradingbot.utils.botclass import Bot
-from tradingbot.utils.ts151 import common, data_api, fred, signals_macro
+from tradingbot.utils.ts151 import common, data_api, fred, signals_macro, signals_volfx
 from tradingbot.utils.ts151.base import Ctx, TS151Bot
 from tradingbot.utils.universes import SP500
 
@@ -193,6 +193,8 @@ def patch_all_external_dependencies(monkeypatch):
     # 4. Patch FRED series and rates
     monkeypatch.setattr(fred, "fred_series", _mock_fred_series)
     monkeypatch.setattr(fx_carry, "load_fred_rates", _mock_load_fred_rates)
+    # signals_volfx imports the loader by name, so patching fx_carry alone misses it
+    monkeypatch.setattr(signals_volfx, "load_fred_rates", _mock_load_fred_rates)
 
     # 5. Patch alternative.me crypto sentiment
     monkeypatch.setattr(signals_macro, "fetch_crypto_fng", lambda **kwargs: pd.Series(50.0, index=DATES_1500))
