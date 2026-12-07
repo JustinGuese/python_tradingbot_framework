@@ -183,3 +183,6 @@ oauth.env
 
 # Plaintext credentials. The encrypted copy (.env.secret.enc) is committed.
 /.env.secret
+
+# Cached Hyperliquid downloads (scripts/onetime_perp_carry_backtest.py)
+data/perp_carry/

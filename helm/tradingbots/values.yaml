@@ -775,6 +775,18 @@ bots:
   # (utils/splits.py).
   schedule: "20 11-21 * * 1-5" # Hourly at :20, 11:20-21:20 UTC Mon-Fri
 
+- name: perpsnapshot
+  # Not a bot: hourly funding and 1h/4h candles of US-stock perps on Hyperliquid (trade.xyz)
+  # into perp_funding / perp_candles. The candle API keeps only 5000 bars. All week, because
+  # perps trade through weekends. A first backfill can take two runs.
+  schedule: "17 */6 * * *"
+
+- name: perpcarrypaperbot
+  # Paper only, nothing ordered: long stock / short perp funding carry, replayed from the
+  # stored data (utils/perp_carry.py). Its NAV is net of the T-bill yield on the whole book.
+  # Runs before the 22:00 portfolio-worth job. See docs/backtests/perp-carry-2026-12.md.
+  schedule: "30 21 * * 1-5"
+
 - name: optionchainsnapshot
   # Not a bot: stores one live option-chain snapshot a day into option_quotes
   # for SPY, QQQ and the 50 largest S&P 100 names (~9 expiries, strikes near
