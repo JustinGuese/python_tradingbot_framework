@@ -142,6 +142,8 @@ class Bot:
     # then sit out the run and any position held in them is PINNED at its
     # current weight — a data outage must never read as a sell signal.
     MIN_UNIVERSE_COVERAGE: ClassVar[float] = 1.0
+    # False skips the ~85 TA indicators on the live targetWeights path (OHLCV only)
+    LIVE_NEEDS_TA: ClassVar[bool] = True
 
     def __init__(
         self,
@@ -1489,8 +1491,9 @@ class Bot:
 
         # Load ALL tickers, benchmarks included: targetWeights is handed the
         # whole universe because cross-sectional strategies rank across it.
+        load = self.getYFDataWithTA if self.LIVE_NEEDS_TA else self.getYFData
         for ticker in self.tickers:
-            self.datas[ticker] = self.getYFDataWithTA(
+            self.datas[ticker] = load(
                 symbol=ticker,
                 saveToDB=True,
                 interval=self.interval,

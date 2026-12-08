@@ -167,6 +167,8 @@ class TS151Bot(Bot):
     BACKTEST_PERIOD: ClassVar[str | None] = "max"
     LIVE_PERIOD: ClassVar[str] = "3y"
     MIN_UNIVERSE_COVERAGE: ClassVar[float] = 1.0
+    # Signals read prices only; indicators doubled the run time of S&P 500 bots
+    LIVE_NEEDS_TA: ClassVar[bool] = False
     param_grid: ClassVar[dict[str, list[Any]] | None] = None
     NEEDS_DB: bool = False
     NEEDS_NETWORK: bool = False

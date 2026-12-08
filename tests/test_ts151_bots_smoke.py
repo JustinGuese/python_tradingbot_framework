@@ -671,3 +671,19 @@ def test_bot_module_runs_its_bot_as_a_script(bot_file: str):
     source = Path(bot_file).read_text()
     classes = re.findall(r"^class (TS151\w+)\(", source, re.M)
     assert re.search(rf'^if __name__ == "__main__":\n    run_bot\({classes[0]}\)', source, re.M)
+
+
+def test_ts151_schedules_do_not_pile_up():
+    """One node: starting 72 jobs in the evening window got ~30 older bots killed at their deadline."""
+    jobs = [b for b in yaml.safe_load(VALUES_YAML_PATH.read_text())["bots"] if b["name"].startswith("ts151")]
+    starts = []
+    for job in jobs:
+        minute, hour, _, _, days = job["schedule"].split()
+        if days in ("1-5", "2-6"):
+            assert not 14 <= int(hour) <= 22, f"{job['name']} starts in the busy window: {job['schedule']}"
+            starts.append((int(hour), int(minute)))
+    assert len(starts) == len(set(starts))
+
+
+def test_ts151_bots_skip_indicators_live():
+    assert TS151Bot.LIVE_NEEDS_TA is False

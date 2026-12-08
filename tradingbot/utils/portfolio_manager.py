@@ -1252,43 +1252,51 @@ class PortfolioManager:
 
                 logger.info("Rebalance complete")
             else:
-                legs = []
-                skipped = 0
-                skipped_usd = 0.0
+                # trade_legs refuses a book over max_gross (or Reg T's 2x), and trading
+                # costs alone push a target sized exactly at the limit over it. Shrink
+                # such a target by the costs; one above max_gross is still refused whole.
+                limit = min(max_gross, 2.0)
+                budget = limit * total_portfolio_value / (1.0 + 2.0 * (cfg.slippage_pct + cfg.commission_pct) * limit)
+                gross = sum(abs(v) for s, v in target_values.items() if s != "USD")
+                fits = gross <= max_gross * total_portfolio_value * (1.0 + 1e-9)
+                if fits and gross > budget:
+                    target_values = {s: v * budget / gross for s, v in target_values.items() if s != "USD"}
 
-                for symbol in all_involved_symbols:
-                    target_val = target_values.get(symbol, 0.0)
-                    current_val = current_values.get(symbol, 0.0)
-                    current_qty = row.portfolio.get(symbol, 0.0)
-                    diff = target_val - current_val
+                def plan(banded: bool):
+                    legs, skipped, resulting_gross = [], 0, 0.0
+                    for symbol in all_involved_symbols:
+                        target_val = target_values.get(symbol, 0.0)
+                        current_val = current_values.get(symbol, 0.0)
+                        current_qty = row.portfolio.get(symbol, 0.0)
+                        diff = target_val - current_val
+                        price = prices.get(symbol)
+                        if price is None or price <= 0:
+                            if target_val < -1e-9 or current_qty < -1e-9:
+                                raise MissingPriceError(f"Missing price for short symbol {symbol!r}")
+                            logger.warning(f"Could not get price for {symbol}, skipping")
+                            continue
+                        is_full_exit = abs(target_val) <= 1e-9 and abs(current_qty) > 1e-9
+                        reference_val = max(abs(target_val), abs(current_val))
+                        if banded and not should_trade(diff, reference_val, cfg, is_full_exit=is_full_exit):
+                            skipped += abs(diff) > 0
+                            resulting_gross += abs(current_val)
+                            continue
+                        if target_val > 1e-9:
+                            target_shares = target_val / price
+                        elif target_val < -1e-9:
+                            target_shares = float(int(target_val / price))  # toward zero
+                        else:
+                            target_shares = 0.0
+                        resulting_gross += abs(target_shares * price)
+                        delta = target_shares - current_qty
+                        if abs(delta) > 1e-9:
+                            legs.append((symbol, delta))
+                    return legs, skipped, resulting_gross
 
-                    price = prices.get(symbol)
-                    if price is None or price <= 0:
-                        if target_val < -1e-9 or current_qty < -1e-9:
-                            raise MissingPriceError(f"Missing price for short symbol {symbol!r}")
-                        logger.warning(f"Could not get price for {symbol}, skipping")
-                        continue
-
-                    is_full_exit = abs(target_val) <= 1e-9 and abs(current_qty) > 1e-9
-                    reference_val = max(abs(target_val), abs(current_val))
-
-                    if not should_trade(diff, reference_val, cfg, is_full_exit=is_full_exit):
-                        if abs(diff) > 0:
-                            skipped += 1
-                            skipped_usd += abs(diff)
-                        continue
-
-                    if target_val > 1e-9:
-                        target_shares = target_val / price
-                    elif target_val < -1e-9:
-                        target_shares = float(round(target_val / price))
-                    else:
-                        target_shares = 0.0
-
-                    delta = target_shares - current_qty
-                    if abs(delta) > 1e-9:
-                        legs.append((symbol, delta))
-
+                legs, skipped, resulting_gross = plan(banded=True)
+                if fits and resulting_gross > budget * (1.0 + 1e-9):
+                    # drifted positions left inside the band would breach: trade them all
+                    legs, skipped, resulting_gross = plan(banded=False)
                 logger.info(
                     "Rebalancing %s (shorts allowed): Total Value $%.2f, %d legs, %d skipped inside no-trade band",
                     self.bot_name,
