@@ -1294,7 +1294,7 @@ class PortfolioManager:
                     return legs, skipped, resulting_gross
 
                 legs, skipped, resulting_gross = plan(banded=True)
-                if fits and resulting_gross > budget * (1.0 + 1e-9):
+                if legs and fits and resulting_gross > budget * (1.0 + 1e-9):
                     # drifted positions left inside the band would breach: trade them all
                     legs, skipped, resulting_gross = plan(banded=False)
                 logger.info(
