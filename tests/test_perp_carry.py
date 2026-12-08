@@ -97,3 +97,27 @@ def test_paper_bot_persists_its_nav_and_does_not_compound_on_rerun(sqlite_db, db
     monkeypatch.setattr(perp_data, "PERP_EQUITY_UNIVERSE", {COIN: "NVDA", "xyz:AMD": "AMD"})
     with pytest.raises(RuntimeError, match="1/2 perps"):
         bot.makeOneIteration()
+
+
+def test_capture_stores_resumes_and_loads_back(sqlite_db, monkeypatch):
+    from tradingbot.utils import perp_data
+
+    hour_ms = 3_600_000
+    first = 1_700_000_000_000 // hour_ms * hour_ms
+
+    def fake_post(body):
+        if body["type"] == "fundingHistory":
+            times = [first + i * hour_ms for i in range(3)]
+            return [{"time": t, "fundingRate": "0.00001", "premium": "0.0"} for t in times if t >= body["startTime"]]
+        t = max(first, body["req"]["startTime"])
+        return [{"t": t, "T": t + hour_ms, "o": "1", "h": "2", "l": "1", "c": "1", "v": "9"}]
+
+    monkeypatch.setattr(perp_data, "_post", fake_post)
+    monkeypatch.setattr(perp_data, "get_db_session", sqlite_db)
+    for _ in range(2):  # the second run resumes from what the first one stored
+        assert perp_data.capture([COIN]) == ([COIN], [], [])
+
+    since = datetime(2020, 1, 1)
+    assert len(perp_data.load_funding([COIN], since)[COIN]) == 3
+    assert len(perp_data.load_candles([COIN], since)[COIN]) == 1
+    assert list(perp_data.latest_funding_ts()) == [COIN]

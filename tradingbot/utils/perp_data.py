@@ -197,7 +197,7 @@ def store_candles(rows: list[dict]) -> None:
 def latest_funding_ts() -> dict[str, datetime]:
     with get_db_session() as session:
         stmt = select(PerpFunding.coin, func.max(PerpFunding.ts)).group_by(PerpFunding.coin)
-        return dict(session.execute(stmt))
+        return dict(session.execute(stmt).all())
 
 
 def _latest_candle_ts(coin: str, interval: str) -> datetime | None:
