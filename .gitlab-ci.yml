@@ -62,5 +62,9 @@ build-mt5-bridge:
     IMAGE: $CI_REGISTRY_IMAGE/mt5-bridge:$CI_COMMIT_REF_SLUG
 
 deploy-helm:
-  needs: [build-docker, build-mt5-bridge]
+  needs:
+    - build-docker
+    - build-mt5-bridge
+    - job: publish-multiarch # both architectures joined under $IMAGE
+      optional: true
 
