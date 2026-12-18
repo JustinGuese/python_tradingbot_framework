@@ -19,6 +19,7 @@ spec:
       ttlSecondsAfterFinished: {{ $.Values.cronjob.ttlSecondsAfterFinished }}
       template:
         spec:
+          {{- include "tradingbots.anyNode" . }}
           imagePullSecrets:
           {{- range $.Values.imagePullSecrets }}
           - name: {{ .name }}

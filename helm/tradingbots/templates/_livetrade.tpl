@@ -58,6 +58,7 @@ spec:
             {{- toYaml .podLabels | nindent 12 }}
 {{- end }}
         spec:
+{{- if .anyNode }}{{- include "tradingbots.anyNode" . }}{{- end }}
           imagePullSecrets:
           {{- range $.Values.imagePullSecrets }}
           - name: {{ .name }}
