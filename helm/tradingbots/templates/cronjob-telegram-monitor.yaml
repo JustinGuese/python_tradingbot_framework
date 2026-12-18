@@ -20,7 +20,7 @@ spec:
       ttlSecondsAfterFinished: {{ $.Values.cronjob.ttlSecondsAfterFinished }}
       template:
         spec:
-          {{- include "tradingbots.anyNode" . }}
+          # luxvps only: a Telegram session used from two IPs gets revoked (AuthKeyDuplicatedError)
           imagePullSecrets:
           {{- range $.Values.imagePullSecrets }}
           - name: {{ .name }}

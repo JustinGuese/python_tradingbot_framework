@@ -93,3 +93,17 @@ Campaigns 28 (family office), 29 (multi family office) and 30 (private investmen
 - On 15 Dec the bounce brake was pausing sends. The scheduled job sent again on 16 Dec.
 - The extra send scripts on the local PC (hourly loop, one-off send) are no longer running.
 - Why the approved investor drafts get no send slot has not been checked.
+
+## Ad check log
+
+### 2026-12-18
+- Numbers (30d): Meta €57.20, Meta says 2 instant-form leads.
+- Observed: Instant form €12.37 per lead; second lead arrived. Form leads not read this time.
+- Changed: instant form budget €3 to €5/day. It is the only active aiinvesting campaign.
+- Next check: Are the instant-form leads real people who reply? Compare cost per lead with the site trial form.
+
+### 2026-12-17
+- Numbers (30d): Meta €43.40, Meta says 1 lead, 1 ad trial signup plus 1 instant-form lead.
+- Observed: Instant-form leads stay in Meta; download them from the leads centre.
+- Changed: instant form campaign €10 to €3/day. Trial campaign stays paused.
+- Next check: Are the instant-form leads real people who reply? Compare cost per lead with the site trial form.
