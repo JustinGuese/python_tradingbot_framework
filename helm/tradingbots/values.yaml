@@ -44,8 +44,11 @@ imagePullSecrets:
 resources:
   # Minimum resources requested (for scheduling)
   requests:
-    cpu: 10m # 0.01 CPU cores
-    memory: 25Mi # 25 megabytes
+    # Close to real use, so the scheduler sends the overflow to the other node
+    # once one is full. 75m leaves room for the ~40 jobs that overlap at peak;
+    # the imports alone take ~160Mi.
+    cpu: 75m
+    memory: 256Mi
   # Maximum resources allowed (container will be throttled/killed if exceeded)
   limits:
     cpu: 1000m # 1 CPU core
@@ -56,9 +59,9 @@ resources:
 cronjob:
   # Number of successful job runs to keep in history (for monitoring/debugging)
   # Older successful jobs are automatically cleaned up
-  successfulJobsHistoryLimit: 3
+  successfulJobsHistoryLimit: 1
   # Number of failed job runs to keep in history (for debugging failures)
-  failedJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 1
   # Concurrency policy: Forbid = skip new run if previous is still running
   # Other options: Allow (run concurrently), Replace (cancel old, start new)
   concurrencyPolicy: Forbid

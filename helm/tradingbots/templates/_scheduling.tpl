@@ -1,17 +1,17 @@
 {{/*
-Lets a job run on either node: tolerate the Oracle ARM node's taint and keep the
-running Job pods balanced between the nodes, so its 2 cores do not get all of
-them. Not on livetrade-* (real money stays on luxvps). Every image a job using
-this runs must be published for arm64.
+Lets a job run on either node and prefers the Oracle ARM node: it fills up to the
+pods' resource requests (values.yaml `resources`), the overflow goes to luxvps,
+and everything goes there if Oracle is down. Not on livetrade-* (real money stays
+on luxvps). Every image a job using this runs must be published for arm64.
 */}}
 {{- define "tradingbots.anyNode" }}
+          affinity:
+            nodeAffinity:
+              preferredDuringSchedulingIgnoredDuringExecution:
+              - weight: 100
+                preference:
+                  matchExpressions:
+                  - {key: kubernetes.io/arch, operator: In, values: [arm64]}
           tolerations:
           - {key: arch, value: arm64, effect: NoSchedule}
-          topologySpreadConstraints:
-          - maxSkew: 1
-            topologyKey: kubernetes.io/hostname
-            whenUnsatisfiable: ScheduleAnyway
-            labelSelector:
-              matchExpressions:
-              - {key: batch.kubernetes.io/controller-uid, operator: Exists}
 {{- end }}
