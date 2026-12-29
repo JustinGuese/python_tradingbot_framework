@@ -1392,3 +1392,75 @@ class PerpCandle(Base):
     low: Mapped[float] = mapped_column(Float, nullable=False)
     close: Mapped[float] = mapped_column(Float, nullable=False)
     volume: Mapped[float] = mapped_column(Float, nullable=False)  # in shares
+
+
+# -----------------------------------------------------------------------------
+# Satellite Signal Models (PLAN-satellite.md A1)
+# -----------------------------------------------------------------------------
+
+
+class SatelliteObservation(Base):
+    """Point-in-time satellite/weather observation with revision history (utils/satellite/store.py).
+
+    A changed value for the same (source, region, variable, obs_date) is stored
+    as a new row with its own arrival_date, never overwritten, so backtests and
+    point-in-time reads only see revisions with arrival_date <= as_of.
+    """
+
+    __tablename__ = "satellite_observations"
+    __table_args__ = (
+        UniqueConstraint(
+            "source",
+            "region",
+            "variable",
+            "obs_date",
+            "arrival_date",
+            name="uq_satellite_observations_key",
+        ),
+        Index(
+            "ix_satellite_observations_lookup",
+            "source",
+            "region",
+            "variable",
+            "obs_date",
+            "arrival_date",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    source: Mapped[str] = mapped_column(String, nullable=False)
+    region: Mapped[str] = mapped_column(String, nullable=False)
+    variable: Mapped[str] = mapped_column(String, nullable=False)
+    obs_date: Mapped[date] = mapped_column(Date, nullable=False)
+    value: Mapped[float] = mapped_column(Float, nullable=False)
+    arrival_date: Mapped[date] = mapped_column(Date, nullable=False)
+    created_at: Mapped[datetime | None] = mapped_column(DateTime, default=_utcnow_naive)
+
+
+class SignalForecast(Base):
+    """Recorded satellite signal forecast and its later scored outcome (utils/satellite/store.py).
+
+    position is a JSON dict of intended symbol weights (nullable). outcome and
+    scored_on stay NULL until the target period settles and score_forecast() runs.
+    """
+
+    __tablename__ = "signal_forecasts"
+    __table_args__ = (
+        UniqueConstraint(
+            "idea",
+            "target_period",
+            "made_on",
+            name="uq_signal_forecasts_key",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    idea: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    made_on: Mapped[date] = mapped_column(Date, nullable=False)
+    target_period: Mapped[str] = mapped_column(String, nullable=False)
+    prediction: Mapped[float] = mapped_column(Float, nullable=False)
+    baseline: Mapped[float] = mapped_column(Float, nullable=False)
+    position: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    data_through: Mapped[date] = mapped_column(Date, nullable=False)
+    outcome: Mapped[float | None] = mapped_column(Float, nullable=True)
+    scored_on: Mapped[date | None] = mapped_column(Date, nullable=True)
