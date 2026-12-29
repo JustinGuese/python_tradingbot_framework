@@ -40,7 +40,7 @@ NO2_RING_OUTER_DEG = 0.6
 NO2_MIN_CORE_VALID = 0.5
 NO2_MIN_RING_VALID = 0.3
 NO2_MAX_DELTA_HOURS = 2.0  # one orbit either side
-NO2_NEIGHBOUR_LIMIT = 8
+NO2_NEIGHBOUR_LIMIT = 48  # 5-minute NRTI pieces: cover the whole NO2_MAX_DELTA_HOURS window
 DEFAULT_LOOKBACK_DAYS = 5
 NO2_WORKERS = 24  # a remote read is almost all waiting
 
