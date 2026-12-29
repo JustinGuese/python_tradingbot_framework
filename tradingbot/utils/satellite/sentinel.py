@@ -42,6 +42,8 @@ SHIP_AREAS: dict[str, dict[str, Any]] = {
         "tiles": ("40RDQ",),
     },
 }
+# Hormuz is left out: with no stored mask it needs 2.5 GB, over the job's limit.
+DEFAULT_AREAS: tuple[str, ...] = (SHIPS_REGION, "fujairah")
 
 MIN_PX = 20
 MAX_PX = 800
@@ -396,7 +398,7 @@ def capture_ships(
     else:
         start_dt, end_dt = start, end
 
-    target_areas = tuple(SHIP_AREAS.keys()) if areas is None else tuple(areas)
+    target_areas = DEFAULT_AREAS if areas is None else tuple(areas)
     result = ShipsCaptureResult()
 
     for area in target_areas:

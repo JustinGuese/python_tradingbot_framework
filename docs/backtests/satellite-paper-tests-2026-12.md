@@ -15,7 +15,7 @@ return of holding QQQ over the same window.
 | Bot | Signal and trade | Window | Alpha/yr vs QQQ | t | Beta | Corr | Max DD | QQQ/yr |
 |---|---|---|---|---|---|---|---|---|
 | SatCoffeeBrazilBot | dry and hot in Brazil → long COFF.L | 2019-02 → 2026-12 | +20.4% | 2.00 | 0.09 | 0.08 | −35% | +20.1% |
-| SatShipsBot | many ships off Los Angeles → long MATX | 2020 → 2026 | +11.6% | 1.09 | 0.30 | 0.26 | −33% | +18.5% |
+| SatShipsBot | many ships off Los Angeles → long MATX | 2020 → 2026 | +6.1% | 0.69 | 0.11 | 0.12 | −32% | +18.5% |
 | SatGasBot | cold or hot days 8–14 forecast → UNG | 2013 → 2026 | −0.8% | −0.08 | −0.05 | −0.03 | −88% | +19.0% |
 | SatAlmondBot | bloom weather → SHV.AX against JBSS | 2013-04 → 2026 | −4.6% | −0.69 | −0.05 | −0.04 | −79% | +19.1% |
 | SatCattleBot | wet pasture → long ELD.AX, AAC.AX | 2006-06 → 2026 | −8.7% | −1.48 | 0.01 | 0.01 | −93% | +16.0% |
@@ -31,6 +31,13 @@ return of holding QQQ over the same window.
   2010 and got t 1.4. It earned about nothing in 2010–2018, so this window holds
   only the good years.
 - It is the best of eight, below the 2.8 bar.
+
+## The outage alert fires far more often than plants stop
+
+On the NO2 history downloaded so far (56 months), the rule raises 2–4 alerts per
+plant per year and would hold a position on 55% of sessions. The
+[outage study](satellite-outages-2026-12.md) found about six real events in five
+years, so most alerts are false alarms. The threshold was left as specified.
 
 ## What is not comparable to real trading
 

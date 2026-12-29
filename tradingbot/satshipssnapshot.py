@@ -1,6 +1,6 @@
 """CronJob script: count Sentinel-2 ships for the previous calendar month.
 
-Captures ``la_long_beach`` (signal), ``fujairah``, and ``hormuz`` (stored only)
+Captures ``la_long_beach`` (signal), and ``fujairah`` (stored only)
 into ``satellite_observations``. Exits 1 if nothing was written when data was due.
 """
 
