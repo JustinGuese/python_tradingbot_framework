@@ -39,7 +39,7 @@ NO2_RING_INNER_DEG = 0.3
 NO2_RING_OUTER_DEG = 0.6
 NO2_MIN_CORE_VALID = 0.5
 NO2_MIN_RING_VALID = 0.3
-NO2_MAX_DELTA_HOURS = 4.0
+NO2_MAX_DELTA_HOURS = 2.0  # one orbit either side
 NO2_NEIGHBOUR_LIMIT = 8
 DEFAULT_LOOKBACK_DAYS = 5
 NO2_WORKERS = 24  # a remote read is almost all waiting
@@ -155,7 +155,12 @@ def read_no2_window(
     from rasterio.windows import from_bounds
 
     # Without these GDAL probes for sidecar files on every open (4 s instead of 2 s).
-    env = rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", CPL_VSIL_CURL_ALLOWED_EXTENSIONS=".tif")
+    env = rasterio.Env(
+        GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR",
+        CPL_VSIL_CURL_ALLOWED_EXTENSIONS=".tif",
+        GDAL_HTTP_TIMEOUT=60,  # the default is to wait forever
+        GDAL_HTTP_MAX_RETRY=2,
+    )
     with env, rasterio.open(url) as dataset:
         win = from_bounds(lon - radius, lat - radius, lon + radius, lat + radius, dataset.transform)
         arr = dataset.read(1, window=win, boundless=True, fill_value=np.nan, masked=False).astype(float)
@@ -212,6 +217,9 @@ def fetch_site_day(
     for k in candidates:
         try:
             no2_arr, nodata = reader(f"{S5P_BUCKET_URL}/{k}", lat, lon, NO2_RADIUS_DEG)
+            # Most neighbouring pieces do not reach the site; do not fetch their quality band.
+            if not (np.isfinite(no2_arr) & (no2_arr != nodata) & (np.abs(no2_arr) <= 1.0)).any():
+                continue
             qa_key = k.replace("nitrogendioxide_tropospheric_column", "qa_value")
             qa_arr, _ = reader(f"{S5P_BUCKET_URL}/{qa_key}", lat, lon, NO2_RADIUS_DEG)
             val = compute_no2_excess(no2_arr, qa_arr, nodata=nodata)

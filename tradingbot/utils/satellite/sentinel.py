@@ -175,7 +175,12 @@ def read_cog_window(url: str, box: tuple[float, float, float, float]) -> np.ndar
     from rasterio.warp import transform_bounds
     from rasterio.windows import from_bounds
 
-    env = rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", CPL_VSIL_CURL_ALLOWED_EXTENSIONS=".tif,.json")
+    env = rasterio.Env(
+        GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR",
+        CPL_VSIL_CURL_ALLOWED_EXTENSIONS=".tif",
+        GDAL_HTTP_TIMEOUT=60,  # the default is to wait forever
+        GDAL_HTTP_MAX_RETRY=2,
+    )
     with env, rasterio.open(url) as dataset:
         bounds = transform_bounds("EPSG:4326", dataset.crs, *box)
         win = from_bounds(*bounds, dataset.transform).round_offsets().round_lengths()
