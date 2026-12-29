@@ -23,7 +23,7 @@ import requests
 from scipy import ndimage
 
 from tradingbot.utils.satellite import store
-from tradingbot.utils.satellite.rules import SENTINEL2_SOURCE, SHIPS_REGION, SHIPS_VARIABLE
+from tradingbot.utils.satellite.rules import SENTINEL2_SOURCE, SHIPS_REGION, SHIPS_VARIABLE, TRUTH_DIR
 
 logger = logging.getLogger(__name__)
 
@@ -141,6 +141,8 @@ def list_area_scenes(
     tiles = SHIP_AREAS[area]["tiles"]
     keys: dict[date, list[str]] = {}
     for tile in tiles:
+        # One scene per tile and day: a reprocessed copy (_1_) replaces the first, as in the study.
+        per_tile: dict[date, str] = {}
         utm = int(tile[:2])
         lat_band = tile[2]
         square = tile[3:5]
@@ -157,12 +159,14 @@ def list_area_scenes(
                 for p in prefixes:
                     scene_dt = _scene_date_from_key(p)
                     if scene_dt is not None and start <= scene_dt <= end:
-                        keys.setdefault(scene_dt, []).append(p)
+                        per_tile[scene_dt] = p
                 if not next_token or next_token in seen_tokens:
                     break
                 seen_tokens.add(next_token)
                 token = next_token
-    return {d: sorted(set(v)) for d, v in sorted(keys.items())}
+        for d, prefix in per_tile.items():
+            keys.setdefault(d, []).append(prefix)
+    return dict(sorted(keys.items()))
 
 
 def read_cog_window(url: str, box: tuple[float, float, float, float]) -> np.ndarray:
@@ -277,6 +281,19 @@ def load_scene(
         return None
 
 
+def load_land_mask(area: str) -> np.ndarray | None:
+    """The stored land mask for ``area``, built as the study built it (2019-2022 scenes).
+
+    Counts are compared with the study's 2019 medians, so the mask must not move
+    with the dates being fetched.
+    """
+    path = TRUTH_DIR / f"land_{area}.npz"
+    if not path.exists():
+        return None
+    with np.load(path) as data:
+        return data["land"]
+
+
 def fetch_area_ships(
     area: str,
     start: date,
@@ -288,46 +305,51 @@ def fetch_area_ships(
 ) -> list[dict[str, Any]]:
     """Count vessels for all clear scenes of ``area`` within ``[start, end]``."""
     box = SHIP_AREAS[area]["box"]
-    mask_start = _subtract_months(start, land_lookback_months) if land_lookback_months > 0 else start
+    # Injected readers (tests) use their own image sizes, so they build a mask.
+    land = load_land_mask(area) if read_fn is None else None
+    lookback = 0 if land is not None else land_lookback_months
+    mask_start = _subtract_months(start, lookback) if lookback > 0 else start
     all_scenes = list_area_scenes(area, mask_start, end, http_get=http_get)
     target_days = [d for d in sorted(all_scenes) if start <= d <= end]
     if not target_days:
         return []
 
-    sample_pool = sorted(all_scenes)
-    stride = max(len(sample_pool) // 40, 1)
-    sample_days = sample_pool[::stride]
-
     def _load(d: date) -> tuple[date, np.ndarray] | None:
         return load_scene(all_scenes[d], box, http_get=http_get, read_fn=read_fn)
 
     use_serial = http_get is not None or read_fn is not None
-    if use_serial:
-        loaded_samples = [v for v in (_load(d) for d in sample_days) if v is not None]
-    else:
-        with ThreadPoolExecutor(max_workers=8) as ex:
-            loaded_samples = [v for v in ex.map(_load, sample_days) if v is not None]
+    cache: dict[date, np.ndarray] = {}
+    if land is None:
+        sample_pool = sorted(all_scenes)
+        stride = max(len(sample_pool) // 40, 1)
+        sample_days = sample_pool[::stride]
 
-    # Prefer target scenes already loaded in sample cache to avoid re-reading COGs.
-    cache: dict[date, np.ndarray] = dict(loaded_samples)
-    sample_imgs = [arr for _, arr in loaded_samples[:LAND_SAMPLE_SCENES]]
+        if use_serial:
+            loaded_samples = [v for v in (_load(d) for d in sample_days) if v is not None]
+        else:
+            with ThreadPoolExecutor(max_workers=8) as ex:
+                loaded_samples = [v for v in ex.map(_load, sample_days) if v is not None]
 
-    # If the strided pass yielded too few clear scenes, top up from remaining recent days.
-    if len(sample_imgs) < LAND_SAMPLE_SCENES:
-        for d in reversed(sample_pool):
-            if d in cache:
-                continue
-            loaded = _load(d)
-            if loaded is not None:
-                cache[loaded[0]] = loaded[1]
-                sample_imgs.append(loaded[1])
-                if len(sample_imgs) >= LAND_SAMPLE_SCENES:
-                    break
+        # Prefer target scenes already loaded in sample cache to avoid re-reading COGs.
+        cache = dict(loaded_samples)
+        sample_imgs = [arr for _, arr in loaded_samples[:LAND_SAMPLE_SCENES]]
 
-    if not sample_imgs:
-        return []
+        # If the strided pass yielded too few clear scenes, top up from remaining recent days.
+        if len(sample_imgs) < LAND_SAMPLE_SCENES:
+            for d in reversed(sample_pool):
+                if d in cache:
+                    continue
+                loaded = _load(d)
+                if loaded is not None:
+                    cache[loaded[0]] = loaded[1]
+                    sample_imgs.append(loaded[1])
+                    if len(sample_imgs) >= LAND_SAMPLE_SCENES:
+                        break
 
-    land = build_land_mask(sample_imgs)
+        if not sample_imgs:
+            return []
+
+        land = build_land_mask(sample_imgs)
 
     def _count(d: date) -> dict[str, Any] | None:
         # Images outside the mask sample are dropped once counted, to keep memory flat.
