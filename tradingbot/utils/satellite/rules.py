@@ -153,17 +153,26 @@ OUTAGE_BASELINE_MIN_OBS = 30
 OUTAGE_PERCENTILE = 0.05
 OUTAGE_COOLDOWN_DAYS = 30
 OUTAGE_HOLD_SESSIONS = 10
-OUTAGE_STALE_DAYS = 14
 
 # Pre-harvest crop forecast windows (for forecasts.py) matching PR #4 scripts.
 # Each entry defines the calendar months relative to season/crop year `y`.
 CROP_FORECAST_SPECS: dict[str, dict[str, Any]] = {
     "cocoa_westafrica": {"season_start_month": 10, "window_start_month": 1, "window_end_month": 9},
-    "coffee_brazil": {"season_start_month": 7, "window_start_month": 7, "window_end_month": 6, "prior_year_start": True},
+    "coffee_brazil": {
+        "season_start_month": 7,
+        "window_start_month": 7,
+        "window_end_month": 6,
+        "prior_year_start": True,
+    },
     "coffee_vietnam": {"season_start_month": 10, "window_start_month": 1, "window_end_month": 9},
     "cattle_au": {"season_start_month": 1, "window_start_month": 1, "window_end_month": 12},
     "almond_ca": {"season_start_month": 4, "window_start_month": 1, "window_end_month": 3},
-    "olive_spain": {"season_start_month": 10, "window_start_month": 10, "window_end_month": 5, "prior_year_start": True},
+    "olive_spain": {
+        "season_start_month": 10,
+        "window_start_month": 10,
+        "window_end_month": 5,
+        "prior_year_start": True,
+    },
 }
 
 # Required (source, region, variable) observations for each rule/bot.
@@ -570,7 +579,7 @@ def olive_walk_forward(
     """Walk-forward 'data up to May only' olive oil model matching PR #4."""
     oil = load_olive_oil_truth() if truth is None else truth
     ochg = olive_target(oil)
-    all_years = set(int(y) for y in oil.index)
+    all_years = {int(y) for y in oil.index}
     if years is not None:
         all_years |= {int(y) for y in years}
     of = olive_features(data, all_years, as_of=as_of)
@@ -832,17 +841,15 @@ def outage_weights(data: Mapping[str, pd.Series], as_of: DateLike) -> dict[str, 
     """Combine active S5P NO2 outage alerts (held 10 NYSE sessions), scaled to gross <= 1."""
     as_of_ts = _as_of_ts(as_of)
     as_of_date = as_of_ts.date()
-    stale_cutoff = as_of_ts - pd.Timedelta(days=OUTAGE_STALE_DAYS)
 
-    any_fresh = False
+    any_data = False
     raw: dict[str, float] = {}
 
     for site in OUTAGE_SITES:
         s = _get_series(data, site, OUTAGE_NO2_VARIABLE, as_of=as_of_ts)
         if s.empty:
             continue
-        if s.index[-1] >= stale_cutoff:
-            any_fresh = True
+        any_data = True
         alerts = detect_outage_alerts(s, as_of=as_of_ts)
         active = any(0 <= sessions_between(ad, as_of_date) < OUTAGE_HOLD_SESSIONS for ad in alerts)
         if not active:
@@ -854,6 +861,7 @@ def outage_weights(data: Mapping[str, pd.Series], as_of: DateLike) -> dict[str, 
             sym = OUTAGE_OWN_SITES[site]
             raw[sym] = raw.get(sym, 0.0) - 1.0
 
-    if not any_fresh:
+    # A stale feed must still close: a position is only ever held for its 10 sessions.
+    if not any_data:
         return None
     return scale_to_gross(raw, max_gross=MAX_GROSS)

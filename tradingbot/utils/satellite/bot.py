@@ -95,7 +95,7 @@ class SatelliteBot(Bot):
         histories = self._ensure_histories()
         data: dict[str, pd.Series] = {}
         for spec in self._required_series():
-            source, region, variable = spec
+            _source, region, variable = spec
             hist = histories.get(spec)
             if hist is None:
                 continue

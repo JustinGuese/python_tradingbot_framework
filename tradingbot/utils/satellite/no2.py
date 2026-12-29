@@ -145,7 +145,9 @@ def rank_overpass_keys(
     return [item[2] for item in scored[:limit]]
 
 
-def read_no2_window(url: str, lat: float, lon: float, radius: float = NO2_RADIUS_DEG) -> tuple[np.ndarray, float | None]:
+def read_no2_window(
+    url: str, lat: float, lon: float, radius: float = NO2_RADIUS_DEG
+) -> tuple[np.ndarray, float | None]:
     """Read a lat/lon window from an S5P GeoTIFF using rasterio."""
     import rasterio
     from rasterio.windows import from_bounds
@@ -275,5 +277,7 @@ def capture_no2(
 
     if rows:
         result.rows = store.add_observations(S5P_SOURCE, rows, backfill=backfill)
-    logger.info("S5P %s (%s..%s): %d site-days fetched, %d inserted", kind, start_dt, end_dt, result.site_days_ok, result.rows)
+    logger.info(
+        "S5P %s (%s..%s): %d site-days fetched, %d inserted", kind, start_dt, end_dt, result.site_days_ok, result.rows
+    )
     return result

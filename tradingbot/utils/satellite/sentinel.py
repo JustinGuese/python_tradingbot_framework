@@ -15,7 +15,7 @@ import xml.etree.ElementTree as ET
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from typing import Any
 
 import numpy as np
@@ -183,9 +183,7 @@ def is_clear_scene(scl: np.ndarray) -> bool:
         return False
     if float((scl == 0).mean()) > MAX_NODATA_SHARE:
         return False
-    if float(np.isin(scl, [8, 9, 10]).mean()) > MAX_CLOUD_SHARE:
-        return False
-    return True
+    return not (float(np.isin(scl, [8, 9, 10]).mean()) > MAX_CLOUD_SHARE)
 
 
 def baseline_offset(properties: Mapping[str, Any]) -> int:
@@ -310,7 +308,7 @@ def fetch_area_ships(
             loaded_samples = [v for v in ex.map(_load, sample_days) if v is not None]
 
     # Prefer target scenes already loaded in sample cache to avoid re-reading COGs.
-    cache: dict[date, np.ndarray] = {dt_val: arr for dt_val, arr in loaded_samples}
+    cache: dict[date, np.ndarray] = dict(loaded_samples)
     sample_imgs = [arr for _, arr in loaded_samples[:LAND_SAMPLE_SCENES]]
 
     # If the strided pass yielded too few clear scenes, top up from remaining recent days.
@@ -383,7 +381,9 @@ def capture_ships(
             inserted = store.add_observations(SENTINEL2_SOURCE, rows, backfill=backfill)
             result.rows += inserted
             result.areas_ok += 1
-            logger.info("Sentinel-2 %s (%s..%s): %d clear scenes, %d inserted", area, start_dt, end_dt, len(rows), inserted)
+            logger.info(
+                "Sentinel-2 %s (%s..%s): %d clear scenes, %d inserted", area, start_dt, end_dt, len(rows), inserted
+            )
         except Exception as exc:
             result.failed.append(area)
             logger.exception("Sentinel-2 fetch failed for %s (%s..%s): %s", area, start_dt, end_dt, exc)

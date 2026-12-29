@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -78,7 +78,7 @@ def fx_env(monkeypatch):
 
 
 def test_aud_symbols_constant():
-    assert AUD_SYMBOLS == {"ELD.AX", "AAC.AX", "SHV.AX"}
+    assert {"ELD.AX", "AAC.AX", "SHV.AX"} == AUD_SYMBOLS
 
 
 def test_get_yf_data_converts_once_keeps_cache_aud_and_drops_pre_fx_bars(fx_env, monkeypatch):
@@ -92,9 +92,13 @@ def test_get_yf_data_converts_once_keeps_cache_aud_and_drops_pre_fx_bars(fx_env,
     eld_df = _bar_df("ELD.AX", [d0, d1, d2], [10.0, 20.0, 30.0], volume=500.0)
     fx_calls: list[dict] = []
 
-    monkeypatch.setattr(svc, "get_data_from_db", lambda symbol, interval="1d", start_date=None, end_date=None: (
-        fx_df.copy() if symbol == FX_SYMBOL else eld_df.copy()
-    ))
+    monkeypatch.setattr(
+        svc,
+        "get_data_from_db",
+        lambda symbol, interval="1d", start_date=None, end_date=None: (
+            fx_df.copy() if symbol == FX_SYMBOL else eld_df.copy()
+        ),
+    )
     real_get_yf = svc.get_yf_data
 
     def spy_get_yf(symbol, interval="1m", period="1d", save_to_db=False, use_cache=True):
@@ -206,7 +210,7 @@ def test_latest_price_ignores_cached_data_caches_usd_and_stores_db_aud(fx_env, m
 
 def test_latest_prices_batch_converts_once_and_skips_fx_for_non_aud(fx_env, monkeypatch):
     svc = fx_env.service
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     fx_env.insert("SPY", "1m", now, 500.0)
     fx_env.insert("ELD.AX", "1m", now, 10.0)
     fx_env.insert("AAC.AX", "1m", now, 4.0)
@@ -237,8 +241,8 @@ def test_latest_prices_batch_converts_once_and_skips_fx_for_non_aud(fx_env, monk
 
 def test_portfolio_utils_dated_path_converts_aud_once(fx_env, monkeypatch):
     svc = fx_env.service
-    fx_env.insert("SPY", "1d", datetime(2026, 6, 1, tzinfo=timezone.utc), 400.0)
-    fx_env.insert("ELD.AX", "1d", datetime(2026, 6, 1, tzinfo=timezone.utc), 10.0)
+    fx_env.insert("SPY", "1d", datetime(2026, 6, 1, tzinfo=UTC), 400.0)
+    fx_env.insert("ELD.AX", "1d", datetime(2026, 6, 1, tzinfo=UTC), 10.0)
 
     fx_df = _bar_df(FX_SYMBOL, ["2026-06-01"], [0.65])
     fx_calls: list[bool] = []
@@ -251,23 +255,21 @@ def test_portfolio_utils_dated_path_converts_aud_once(fx_env, monkeypatch):
     monkeypatch.setattr(svc, "get_yf_data", fake_get_yf)
 
     bot = SimpleNamespace(portfolio={"USD": 100.0, "SPY": 2.0, "ELD.AX": 10.0})
-    worth = calculate_portfolio_worth(bot, svc, date=datetime(2026, 6, 2, tzinfo=timezone.utc))
+    worth = calculate_portfolio_worth(bot, svc, date=datetime(2026, 6, 2, tzinfo=UTC))
     assert worth == pytest.approx(100.0 + 2.0 * 400.0 + 10.0 * 10.0 * 0.65)
     assert fx_calls == [False]
 
     # Non-AUD portfolio never fetches FX
     non_aud_bot = SimpleNamespace(portfolio={"USD": 50.0, "SPY": 1.0})
-    assert calculate_portfolio_worth(non_aud_bot, svc, date=datetime(2026, 6, 2, tzinfo=timezone.utc)) == pytest.approx(
-        450.0
-    )
+    assert calculate_portfolio_worth(non_aud_bot, svc, date=datetime(2026, 6, 2, tzinfo=UTC)) == pytest.approx(450.0)
     assert fx_calls == [False]
 
 
 def test_missing_fx_raises_across_paths(fx_env, monkeypatch):
     svc = fx_env.service
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     fx_env.insert("ELD.AX", "1m", now, 10.0)
-    fx_env.insert("ELD.AX", "1d", datetime(2026, 6, 1, tzinfo=timezone.utc), 10.0)
+    fx_env.insert("ELD.AX", "1d", datetime(2026, 6, 1, tzinfo=UTC), 10.0)
 
     def missing_fx(symbol, **kw):
         assert symbol == FX_SYMBOL
@@ -283,4 +285,4 @@ def test_missing_fx_raises_across_paths(fx_env, monkeypatch):
 
     bot = SimpleNamespace(portfolio={"USD": 0.0, "ELD.AX": 10.0})
     with pytest.raises(MissingFXError):
-        calculate_portfolio_worth(bot, svc, date=datetime(2026, 6, 2, tzinfo=timezone.utc))
+        calculate_portfolio_worth(bot, svc, date=datetime(2026, 6, 2, tzinfo=UTC))

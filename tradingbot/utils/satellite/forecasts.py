@@ -143,10 +143,7 @@ def _build_softs_forecast(
     if not np.isfinite(stress):
         return None
     ticker = SOFTS_TICKERS[region]
-    if abs(stress) > SOFTS_BAND:
-        position = {ticker: 1.0 if stress > 0.0 else -1.0}
-    else:
-        position = {}
+    position = {ticker: 1.0 if stress > 0.0 else -1.0} if abs(stress) > SOFTS_BAND else {}
     # Negate stress so positive prediction = bigger crop expected (matches outcome sign).
     return -stress, 0.0, position
 

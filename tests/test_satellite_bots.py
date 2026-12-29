@@ -49,12 +49,12 @@ def test_all_eight_bots_configuration_and_empty_db_returns_none(patched_init_db)
         assert bot.bot_name == name
         assert tuple(bot.tickers) == universe
         assert tuple(bot.tradeable_tickers) == universe
-        assert bot.SHORTABLE == universe
+        assert universe == bot.SHORTABLE
         assert bot.BACKTEST_PERIOD == "max"
         assert bot.ALLOW_SHORT is True
         assert bot.MAX_GROSS == 1.0
         assert bot.LIVE_NEEDS_TA is False
-        assert bot.RULE_KEY == rule_key
+        assert rule_key == bot.RULE_KEY
         assert bot.backtest_type == "target_weights"
 
         assert bot.targetWeights(_live_rows(universe, "2026-06-15")) is None
@@ -68,7 +68,7 @@ def test_bar_date_supports_live_timestamp_and_backtest_name():
     assert bar_date(bt_row) == pd.Timestamp("2026-06-15")
 
     bad_row = pd.Series({"close": 50.0}, name=7)
-    with pytest.raises(ValueError, match="integer row.name"):
+    with pytest.raises(ValueError, match=r"integer row\.name"):
         bar_date(bad_row)
 
 
@@ -155,6 +155,6 @@ def test_outage_bot_stale_vs_flat_vs_active(patched_init_db):
     w_flat = bot.targetWeights(_backtest_rows(("CF", "NTR"), (start + timedelta(days=300)).isoformat()))
     assert w_flat == {}
 
-    # Stale (> 14 days past last observation) -> None (hold)
+    # Stale feed after the hold window -> flat, so no position outlives its 10 sessions.
     w_stale = bot.targetWeights(_backtest_rows(("CF", "NTR"), (last_obs + timedelta(days=20)).isoformat()))
-    assert w_stale is None
+    assert w_stale == {}

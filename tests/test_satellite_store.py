@@ -42,11 +42,7 @@ def test_revision_invisible_before_arrival_date(sqlite_db, db_session):
         == 1
     )
 
-    rows = (
-        db_session.query(SatelliteObservation)
-        .order_by(SatelliteObservation.arrival_date)
-        .all()
-    )
+    rows = db_session.query(SatelliteObservation).order_by(SatelliteObservation.arrival_date).all()
     assert [(r.arrival_date, r.value) for r in rows] == [
         (date(2026, 1, 14), 10.0),
         (date(2026, 1, 20), 14.5),

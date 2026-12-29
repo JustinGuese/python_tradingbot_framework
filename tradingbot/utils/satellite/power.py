@@ -137,10 +137,7 @@ def fetch_region(
 ) -> list[dict[str, Any]]:
     """Fetch daily point series for ``region`` and return mean observation rows."""
     coords = WEATHER_REGIONS[region] if points is None else points
-    point_results = [
-        fetch_point(lat, lon, start, end, variables=variables, http_get=http_get)
-        for lat, lon in coords
-    ]
+    point_results = [fetch_point(lat, lon, start, end, variables=variables, http_get=http_get) for lat, lon in coords]
     aggregated = aggregate_point_series(point_results, variables=variables)
     rows: list[dict[str, Any]] = []
     for var in variables:

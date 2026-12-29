@@ -104,8 +104,13 @@ def test_gefs_parse_idx_decode_and_degree_days(monkeypatch):
     released = []
     fake_eccodes = types.SimpleNamespace(
         codes_new_from_message=lambda raw: "handle",
-        codes_get=lambda h, key: {"Ni": 720, "Nj": 361, "latitudeOfFirstGridPointInDegrees": 90.0,
-                                  "iDirectionIncrementInDegrees": 0.5, "jDirectionIncrementInDegrees": 0.5}[key],
+        codes_get=lambda h, key: {
+            "Ni": 720,
+            "Nj": 361,
+            "latitudeOfFirstGridPointInDegrees": 90.0,
+            "iDirectionIncrementInDegrees": 0.5,
+            "jDirectionIncrementInDegrees": 0.5,
+        }[key],
         codes_get_values=lambda h: grid.ravel(),
         codes_release=lambda h: released.append(h),
     )
@@ -242,9 +247,21 @@ def test_forecasts_record_and_score_idempotent(sqlite_db):
 
 def test_data_jobs_exit_1_when_due_and_empty(monkeypatch):
     jobs = [
-        (satweathersnapshot, "capture_weather", power.WeatherCaptureResult(rows=0, due=True, regions_ok=0, failed=["almond_ca"])),
-        (satgefssnapshot, "capture_gefs", gefs.GefsCaptureResult(rows=0, due=True, fridays_ok=0, failed=["2026-12-25"])),
-        (satshipssnapshot, "capture_ships", sentinel.ShipsCaptureResult(rows=0, due=True, areas_ok=0, failed=[SHIPS_REGION])),
+        (
+            satweathersnapshot,
+            "capture_weather",
+            power.WeatherCaptureResult(rows=0, due=True, regions_ok=0, failed=["almond_ca"]),
+        ),
+        (
+            satgefssnapshot,
+            "capture_gefs",
+            gefs.GefsCaptureResult(rows=0, due=True, fridays_ok=0, failed=["2026-12-25"]),
+        ),
+        (
+            satshipssnapshot,
+            "capture_ships",
+            sentinel.ShipsCaptureResult(rows=0, due=True, areas_ok=0, failed=[SHIPS_REGION]),
+        ),
         (satno2snapshot, "capture_no2", no2.No2CaptureResult(rows=0, due=True, site_days_ok=0, failed=["2026-12-25"])),
         (satforecasts, "run_forecasts", forecasts.ForecastJobResult(recorded=0, scored=0, due=1, skipped=5)),
     ]
@@ -277,4 +294,9 @@ def test_satbackfill_cli_dispatch(monkeypatch):
         assert calls[source]["backfill"] is True
 
     # Confirm all expected constants remain consistent with store/rules.
-    assert {GAS_WEATHER_REGION, SHIPS_REGION} and {GAS_GEFS_WK1_VAR, GAS_GEFS_WK2_VAR, SHIPS_VARIABLE, OUTAGE_NO2_VARIABLE}
+    assert {GAS_WEATHER_REGION, SHIPS_REGION} and {
+        GAS_GEFS_WK1_VAR,
+        GAS_GEFS_WK2_VAR,
+        SHIPS_VARIABLE,
+        OUTAGE_NO2_VARIABLE,
+    }

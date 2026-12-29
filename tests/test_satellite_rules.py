@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 from datetime import date, timedelta
 
 import numpy as np
@@ -27,7 +28,9 @@ def _daily_weather(start: str, end: str, seed: int = 0) -> dict[str, pd.Series]:
         data[rules.series_key(region, "GWETROOT")] = pd.Series(
             np.clip(0.55 + 0.15 * seas + rng.normal(0.0, 0.12, len(idx)), 0.05, 0.99), index=idx
         )
-        data[rules.series_key(region, "T2M")] = pd.Series(18.0 + 10.0 * seas + rng.normal(0.0, 4.0, len(idx)), index=idx)
+        data[rules.series_key(region, "T2M")] = pd.Series(
+            18.0 + 10.0 * seas + rng.normal(0.0, 4.0, len(idx)), index=idx
+        )
         data[rules.series_key(region, "T2M_MAX")] = pd.Series(
             26.0 + 8.0 * seas + rng.normal(0.0, 3.0, len(idx)), index=idx
         )
@@ -48,7 +51,8 @@ def _pr_pastz(s: pd.Series) -> pd.Series:
 def _pr_walk_forward(F: pd.DataFrame, target: pd.Series, first: int = 8, lam: float = 3.0) -> pd.Series:
     out = {}
     for y in target.index:
-        tr = F.join(target.rename("t")).loc[lambda d: d.index < y].dropna()
+        joined = F.join(target.rename("t"))
+        tr = joined.loc[joined.index < y].dropna()
         if len(tr) < first or F.loc[y].isna().any():
             continue
         mu, sd = tr[F.columns].mean(), tr[F.columns].std()
@@ -251,7 +255,7 @@ def test_outages_cooldown_hold_sessions_and_gross_cap():
 
     assert rules.detect_outage_alerts(farm_zero) == []
     alerts = rules.detect_outage_alerts(mesa)
-    assert all((b - a).days > rules.OUTAGE_COOLDOWN_DAYS for a, b in zip(alerts, alerts[1:]))
+    assert all((b - a).days > rules.OUTAGE_COOLDOWN_DAYS for a, b in itertools.pairwise(alerts))
     drop_alerts = [d for d in alerts if d >= days[385]]
     assert len(drop_alerts) == 1  # 30-day cooldown collapses the 25-day drop to a single alert
     alert_day = drop_alerts[0]
@@ -279,8 +283,9 @@ def test_outages_cooldown_hold_sessions_and_gross_cap():
     assert sum(abs(v) for v in w.values()) <= 1.0 + 1e-12
     assert w["CF"] == pytest.approx(0.75) and w["NTR"] == pytest.approx(0.25)
 
-    # Stale data (all sites far older than OUTAGE_STALE_DAYS) -> None.
-    assert rules.outage_weights(single, days[-1] + timedelta(days=30)) is None
+    # Stale feed: the hold window is over, so the book is flattened; no data at all holds.
+    assert rules.outage_weights(single, days[-1] + timedelta(days=30)) == {}
+    assert rules.outage_weights({}, days[-1]) is None
 
 
 def test_future_arrivals_never_change_as_of_result():
