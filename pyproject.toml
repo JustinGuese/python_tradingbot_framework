@@ -46,6 +46,12 @@ dependencies = [
     "rpyc>=6.0.0",
     "numerapi>=2.18.0",
     "pyarrow>=15",
+    # Satellite jobs (utils/satellite): Sentinel GeoTIFFs and NOAA GEFS GRIB.
+    # Imported inside functions only, so other bots never load them.
+    "rasterio>=1.4",
+    "eccodes>=2.38",
+    # The Linux wheel of eccodes ships no C library; this one does.
+    "eccodeslib>=2.38; sys_platform == 'linux'",
 ]
 [project.optional-dependencies]
 dev = [
@@ -108,6 +114,11 @@ extend-exclude = [
     ".claude",
     "exploration",
     "scripts/nilsson_submission",
+    # Frozen research scripts from the satellite studies. Not reformatted on
+    # purpose: robust.py executes a text slice of analyze.py.
+    "scripts/onetime_satellite_ideas",
+    "scripts/onetime_satellite_outages",
+    "scripts/onetime_soft_commodities",
 ]
 
 [tool.ruff.lint]
