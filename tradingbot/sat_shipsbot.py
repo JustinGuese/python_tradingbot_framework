@@ -19,6 +19,8 @@ class SatShipsBot(SatelliteBot):
     UNIVERSE: ClassVar[tuple[str, ...]] = (rules.SHIPS_TICKER,)
     SHORTABLE: ClassVar[tuple[str, ...]] = UNIVERSE
     RULE_KEY: ClassVar[str] = "ships"
+    # 2019 is the baseline the counts are compared with.
+    MIN_BAR_DATE: ClassVar[str | None] = "2020-01-01"
 
     def compute_weights(
         self,

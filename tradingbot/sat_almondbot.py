@@ -19,6 +19,8 @@ class SatAlmondBot(SatelliteBot):
     UNIVERSE: ClassVar[tuple[str, ...]] = (rules.ALMOND_GROW_TICKER, rules.ALMOND_PROC_TICKER)
     SHORTABLE: ClassVar[tuple[str, ...]] = UNIVERSE
     RULE_KEY: ClassVar[str] = "almond"
+    # The walk-forward model needs eight training crops; its first call is April 2013.
+    MIN_BAR_DATE: ClassVar[str | None] = "2013-04-01"
 
     def compute_weights(
         self,

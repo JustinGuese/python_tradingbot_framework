@@ -57,6 +57,8 @@ class SatelliteBot(Bot):
     # move, and the margin check then refuses the whole entry.
     TARGET_GROSS: ClassVar[float] = 0.95
     LIVE_NEEDS_TA: ClassVar[bool] = False
+    # First bar a backtest may use: where the signal (or a usable price) starts.
+    MIN_BAR_DATE: ClassVar[str | None] = None
 
     BOT_NAME: ClassVar[str]
     UNIVERSE: ClassVar[tuple[str, ...]]
@@ -81,6 +83,13 @@ class SatelliteBot(Bot):
         self._histories: dict[tuple[str, str, str], pd.DataFrame] | None = (
             dict(histories) if histories is not None else None
         )
+
+    def getYFDataWithTA(self, *args: Any, **kwargs: Any) -> pd.DataFrame:
+        df = super().getYFDataWithTA(*args, **kwargs)
+        if self.MIN_BAR_DATE is None or df.empty:
+            return df
+        keep = pd.to_datetime(df["timestamp"], utc=True) >= pd.Timestamp(self.MIN_BAR_DATE, tz="UTC")
+        return df[keep].reset_index(drop=True)
 
     def _required_series(self) -> tuple[tuple[str, str, str], ...]:
         return rules.RULE_SERIES[self.RULE_KEY]

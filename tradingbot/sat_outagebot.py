@@ -21,6 +21,8 @@ class SatOutageBot(SatelliteBot):
     )
     SHORTABLE: ClassVar[tuple[str, ...]] = UNIVERSE
     RULE_KEY: ClassVar[str] = "outage"
+    # NO2 starts 2019 and the baseline needs a year.
+    MIN_BAR_DATE: ClassVar[str | None] = "2020-01-01"
 
     def compute_weights(
         self,

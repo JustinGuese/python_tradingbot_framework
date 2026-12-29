@@ -19,6 +19,8 @@ class SatGasBot(SatelliteBot):
     UNIVERSE: ClassVar[tuple[str, ...]] = (rules.GAS_TICKER,)
     SHORTABLE: ClassVar[tuple[str, ...]] = UNIVERSE
     RULE_KEY: ClassVar[str] = "gas"
+    # GEFS history starts 2012 and the z-score needs 26 weeks.
+    MIN_BAR_DATE: ClassVar[str | None] = "2013-01-01"
 
     def compute_weights(
         self,
