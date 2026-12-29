@@ -19,8 +19,8 @@ class SatCoffeeVietnamBot(SatelliteBot):
     UNIVERSE: ClassVar[tuple[str, ...]] = (rules.SOFTS_TICKERS["coffee_vietnam"],)
     SHORTABLE: ClassVar[tuple[str, ...]] = UNIVERSE
     RULE_KEY: ClassVar[str] = "coffee_vietnam"
-    # Yahoo's COFF.L history before 2019 is rounded and jumps 20x; do not backtest on it.
-    MIN_BAR_DATE: ClassVar[str | None] = "2019-01-01"
+    # Yahoo's COFF.L history before February 2019 is rounded or stale and jumps up to 20x.
+    MIN_BAR_DATE: ClassVar[str | None] = "2019-02-01"
 
     def compute_weights(
         self,
