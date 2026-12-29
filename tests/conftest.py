@@ -44,6 +44,7 @@ _SESSION_CONSUMERS = (
     "tradingbot.utils.prediction_market_features",
     "tradingbot.utils.splits",
     "tradingbot.utils.world_events",
+    "tradingbot.utils.satellite.store",
 )
 
 

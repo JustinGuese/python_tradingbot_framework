@@ -18,6 +18,7 @@ from .db import Bot as BotModel
 from .db import PortfolioWorth, get_db_session
 from .helpers import ensure_utc_series, ensure_utc_timestamp
 from .margin import MissingPriceError
+from .satellite.fx import MissingFXError, convert_ohlcv_to_usd, fetch_fx_history, is_aud_symbol
 from .weights import normalize_weights
 
 logger = logging.getLogger(__name__)
@@ -58,6 +59,7 @@ def calculate_portfolio_worth(
     if date:
         # Use historic prices from database
         total_value = cash
+        fx_history: pd.DataFrame | None = None
         for symbol, quantity in holdings.items():
             # Get price at or before the specified date
             historic_data = data_service.get_data_from_db(
@@ -68,6 +70,10 @@ def calculate_portfolio_worth(
                 start_date=None,
                 end_date=ensure_utc_timestamp(pd.Timestamp(date)),
             )
+            if not historic_data.empty and is_aud_symbol(symbol):
+                if fx_history is None:
+                    fx_history = fetch_fx_history(data_service, interval="1d", period="max")
+                historic_data = convert_ohlcv_to_usd(historic_data, fx_history)
             if not historic_data.empty:
                 # Get the latest price before or at the date
                 price = historic_data.iloc[-1]["close"]
@@ -91,6 +97,8 @@ def calculate_portfolio_worth(
             if price is None or price <= 0:
                 try:
                     price = data_service.get_latest_price(symbol)
+                except MissingFXError:
+                    raise
                 except Exception:
                     price = None
             if price is not None and price > 0:

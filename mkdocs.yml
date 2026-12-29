@@ -83,6 +83,11 @@ nav:
     - Short Selling: architecture/short-selling.md
     - New Strategies & Rebalance (Nov 2026): architecture/new-strategies-2026-11.md
   - Studies & Backtests:
+    - Alternative Data (Satellite & Weather):
+      - Paper Tests: backtests/satellite-paper-tests-2026-12.md
+      - Outage Alerts: backtests/satellite-outages-2026-12.md
+      - Coffee and Cocoa Weather Signals: backtests/satellite-softs-2026-12.md
+      - Other Ideas: backtests/satellite-ideas-2026-12.md
     - Strategy Review & New Sleeves (Nov 2026):
       - S&P 500 Institutional Flow: backtests/instflow-sp500-2026-11.md
       - InstFlow Turnover Hysteresis: backtests/instflow-hysteresis-2026-11.md

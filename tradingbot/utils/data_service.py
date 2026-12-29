@@ -22,6 +22,15 @@ from .helpers import (
     validate_dataframe_columns,
 )
 from .historic_repository import HistoricDataRepository
+from .satellite.fx import (
+    AUD_SYMBOLS,
+    MissingFXError,
+    convert_ohlcv_to_usd,
+    convert_symbols_to_usd,
+    fetch_fx_history,
+    fetch_latest_fx_rate,
+    is_aud_symbol,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -126,6 +135,14 @@ class DataService:
 
         return data
 
+    def _convert_if_aud(self, df: pd.DataFrame, symbol: str, interval: str, period: str) -> pd.DataFrame:
+        """Convert AUD symbols to USD on exit without mutating stored AUD frames."""
+        if not is_aud_symbol(symbol) or df.empty:
+            return df
+        fx_period = "5d" if interval == "1d" and period == "1d" else period
+        fx = fetch_fx_history(self, interval=interval, period=fx_period)
+        return convert_ohlcv_to_usd(df, fx)
+
     def get_yf_data(
         self,
         symbol: str,
@@ -169,7 +186,8 @@ class DataService:
             and "symbol" in self.data.columns
             and symbol in self.data["symbol"].values
         ):
-            return self.data[self.data["symbol"] == symbol].copy()
+            cached = self.data[self.data["symbol"] == symbol].copy()
+            return self._convert_if_aud(cached, symbol, interval=interval, period=period)
         # Cached data is for another symbol; fall through to fetch requested symbol
 
         # Plain if/raise (not assert): asserts are stripped under `python -O`,
@@ -284,7 +302,7 @@ class DataService:
             self.datasettings = (interval, period)
             self.data = data
 
-        return data
+        return self._convert_if_aud(data, symbol, interval=interval, period=period)
 
     def get_yf_data_with_ta(
         self,
@@ -568,6 +586,11 @@ class DataService:
                 # - uses a single get_db_session() context
                 self.add_pd_df_to_db(symbol_df, interval=interval)
 
+        if "symbol" in symbol_data.columns and symbol_data["symbol"].isin(AUD_SYMBOLS).any():
+            fx_period = "5d" if interval == "1d" and period == "1d" else period
+            fx = fetch_fx_history(self, interval=interval, period=fx_period)
+            return convert_symbols_to_usd(symbol_data, fx)
+
         return symbol_data
 
     def convert_to_wide_format(
@@ -688,6 +711,7 @@ class DataService:
             return price
 
         # Check DB first
+        fresh_price: float | None = None
         now = pd.Timestamp.now(tz="UTC")
         with get_db_session() as session:
             latest = (
@@ -704,12 +728,23 @@ class DataService:
                 # Check if DB data is fresh enough (within tolerance)
                 time_diff_minutes = (now - latest_timestamp).total_seconds() / 60
                 if time_diff_minutes <= FRESHNESS_TOLERANCE_MINUTES:
-                    # Cache and return
-                    _price_cache[cache_key] = latest_price
-                    return latest_price
+                    fresh_price = latest_price
 
-        # Fallback to cached data if available and matches symbol
-        if cached_data is not None and len(cached_data) > 0 and symbol in cached_data["symbol"].values:
+        if fresh_price is not None:
+            if is_aud_symbol(symbol):
+                fresh_price *= fetch_latest_fx_rate(self)
+            # Cache and return
+            _price_cache[cache_key] = fresh_price
+            return fresh_price
+
+        # Fallback to cached data if available and matches symbol.
+        # AUD symbols ignore cached_data because callers may pass already-USD frames.
+        if (
+            not is_aud_symbol(symbol)
+            and cached_data is not None
+            and len(cached_data) > 0
+            and symbol in cached_data["symbol"].values
+        ):
             symbol_data = cached_data[cached_data["symbol"] == symbol]
             if len(symbol_data) > 0:
                 price = float(symbol_data["close"].iloc[-1])
@@ -745,6 +780,10 @@ class DataService:
         # it is a 1-minute bar and must not be filed as anything else.
         self.add_pd_df_to_db(price_df, interval="1m")
 
+        # Convert AUD symbols to USD before caching/returning (DB stores AUD).
+        if is_aud_symbol(symbol):
+            price *= fetch_latest_fx_rate(self)
+
         # Cache and return
         _price_cache[cache_key] = price
         return price
@@ -764,6 +803,8 @@ class DataService:
 
         now = pd.Timestamp.now(tz="UTC")
         prices = {}
+
+        fresh_prices: dict[str, float] = {}
 
         with get_db_session() as session:
             # Query latest prices for all symbols at once
@@ -792,16 +833,26 @@ class DataService:
 
                 time_diff_minutes = (now - latest_timestamp).total_seconds() / 60
                 if time_diff_minutes <= FRESHNESS_TOLERANCE_MINUTES:
-                    price = float(close)
-                    prices[symbol] = price
-                    # Also update cache
-                    _price_cache[symbol] = price
+                    fresh_prices[symbol] = float(close)
+
+        if any(is_aud_symbol(s) for s in fresh_prices):
+            fx_rate = fetch_latest_fx_rate(self)
+            for symbol in list(fresh_prices):
+                if is_aud_symbol(symbol):
+                    fresh_prices[symbol] *= fx_rate
+
+        for symbol, price in fresh_prices.items():
+            prices[symbol] = price
+            # Also update cache (USD)
+            _price_cache[symbol] = price
 
         # For symbols not found in DB or with stale data, fallback to individual getLatestPrice
         for symbol in symbols:
             if symbol not in prices:
                 try:
                     prices[symbol] = self.get_latest_price(symbol)
+                except MissingFXError:
+                    raise
                 except Exception as e:
                     logger.warning(f"Could not get price for {symbol}: {e}")
                     # Leave it out of the dict

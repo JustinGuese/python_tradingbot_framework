@@ -1,0 +1,96 @@
+# Satellite and weather signals on paper — 2026-12-29
+
+**Eight signals from the studies now run as paper bots. None has a proven edge.**
+They are live to build a forward record, not because the backtests support them.
+
+With eight bots running at once, one of them will look good by luck. Read an edge
+only at **t ≥ 2.8**, not the usual 2.
+
+## Backtests
+
+Long and short, 95% gross, 0.05% slippage, borrow fee on shorts, decided on daily
+bars. Each window starts where the signal and usable prices start. QQQ is the
+return of holding QQQ over the same window.
+
+| Bot | Signal and trade | Window | Alpha/yr vs QQQ | t | Beta | Corr | Max DD | QQQ/yr |
+|---|---|---|---|---|---|---|---|---|
+| SatCoffeeBrazilBot | dry and hot in Brazil → long COFF.L | 2019-02 → 2026-12 | +20.4% | 2.00 | 0.09 | 0.08 | −35% | +20.1% |
+| SatShipsBot | many ships off Los Angeles → long MATX | 2020 → 2026 | +6.1% | 0.69 | 0.11 | 0.12 | −32% | +18.5% |
+| SatGasBot | cold or hot days 8–14 forecast → UNG | 2013 → 2026 | −0.8% | −0.08 | −0.05 | −0.03 | −88% | +19.0% |
+| SatAlmondBot | bloom weather → SHV.AX against JBSS | 2013-04 → 2026 | −4.6% | −0.69 | −0.05 | −0.04 | −79% | +19.1% |
+| SatCattleBot | wet pasture → long ELD.AX, AAC.AX | 2006-06 → 2026 | −8.7% | −1.48 | 0.01 | 0.01 | −93% | +16.0% |
+| SatCocoaBot | dry and hot in West Africa → long COCO.L | 2009-12 → 2026 | −9.8% | −1.54 | −0.07 | −0.05 | −93% | +18.3% |
+| SatCoffeeVietnamBot | dry and hot in Vietnam → long COFF.L | 2019-02 → 2026-12 | −20.1% | −1.80 | −0.09 | −0.07 | −90% | +20.1% |
+| SatOutageBot | a fertilizer plant stops emitting NO2 → CF, NTR | pending | | | | | | |
+
+**Do not read the coffee-Brazil row as an edge.**
+
+- Yahoo's history of COFF.L is unusable before February 2019, so the window is
+  short and starts there for a data reason.
+- The [softs study](satellite-softs-2026-12.md) ran the same kind of rule from
+  2010 and got t 1.4. It earned about nothing in 2010–2018, so this window holds
+  only the good years.
+- It is the best of eight, below the 2.8 bar.
+
+## The outage alert fires far more often than plants stop
+
+On the NO2 history downloaded so far (56 months), the rule raises 2–4 alerts per
+plant per year and would hold a position on 55% of sessions. The
+[outage study](satellite-outages-2026-12.md) found about six real events in five
+years, so most alerts are false alarms. The threshold was left as specified.
+
+## What is not comparable to real trading
+
+- **Cadence.** The backtests decide on every daily bar. The bots run weekly
+  (SatOutageBot on weekdays). The signals change monthly or weekly, so the gap is
+  small, but it is there.
+- **Shorting.** The bots short COFF.L, COCO.L and the ASX names on paper. A real
+  broker may refuse some of these or charge much more.
+- **Liquidity.** COFF.L and AAC.AX trade around $100–150k a day. The 0.05%
+  slippage is optimistic for both.
+- **Currency.** ELD.AX, AAC.AX and SHV.AX are converted from AUD to USD when
+  read. The stored bars stay in AUD.
+
+## Data
+
+| Source | Used for | Delay assumed | Job |
+|---|---|---|---|
+| NASA POWER (reanalysis) | crops, pasture, degree days | 4 days | `satweathersnapshot`, Mondays |
+| NOAA GEFS | gas forecast | 1 day | `satgefssnapshot`, Fri and Sat |
+| Sentinel-2, 10 m | ship counts | 3 days | `satshipssnapshot`, 3rd and 10th |
+| Sentinel-5P NO2 | plant outages | 3 days | `satno2snapshot`, daily |
+
+Observations are stored with the date they arrived, and a revision is a new row,
+so a backtest sees only what was available on each bar.
+
+Load history only with `tradingbot.satbackfill`, which stamps arrival dates from
+the delays above:
+
+```bash
+python -m tradingbot.satbackfill --source power --from 1981-01-01 --to 2026-12-29
+python -m tradingbot.satbackfill --source gefs --from 2012-01-01 --to 2026-12-29
+python -m tradingbot.satbackfill --source sentinel2 --from 2019-01-01 --to 2026-11-30 --regions la_long_beach
+python -m tradingbot.satbackfill --source s5p --from 2019-01-01 --to 2026-12-29
+```
+
+The ship counter reproduces the study's counts on all 136 Los Angeles images from
+2019 to 2022. It uses a stored land mask built the same way as the study's.
+
+## Crop forecasts
+
+`satforecasts` records a yearly forecast per crop (including Spanish olive oil)
+before the official figure and scores it afterwards in `signal_forecasts`. The
+figures it scores against are in `utils/satellite/truth/`. Olive oil and the
+2002–2020 almond crops were checked against published figures; coffee, cocoa and
+cattle figures are still unverified.
+
+## Not tested: oil tanks and "dark" ships
+
+- **Oil tanks.** Fill level is read from the shadow inside a floating roof. A tank
+  is only a few 10 m pixels wide, so free Sentinel-2 images cannot resolve it
+  well enough. Commercial sub-metre imagery would be needed, and weekly stocks
+  for the main US hub are already published free by the EIA. This is a judgement;
+  no test was run.
+- **Dark ships.** Finding ships that switched off their transponder needs
+  transponder (AIS) history to compare against, and no free source was
+  reachable.

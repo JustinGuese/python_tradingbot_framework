@@ -3,7 +3,14 @@ import datetime
 import pandas as pd
 import pytest
 
-from scripts.onetime_quantsmd_backtest import true_cagr
+from tradingbot.utils.data_service import DataService
+
+# Importing the script swaps the price fetcher for the whole process; put it back
+# so later tests see the real one.
+_get_yf_data = DataService.get_yf_data
+from scripts.onetime_quantsmd_backtest import true_cagr  # noqa: E402
+
+DataService.get_yf_data = _get_yf_data
 
 
 def test_true_cagr_monthly_rotation():
