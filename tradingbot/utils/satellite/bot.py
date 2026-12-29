@@ -53,6 +53,9 @@ class SatelliteBot(Bot):
     BACKTEST_PERIOD: ClassVar[str | None] = "max"
     ALLOW_SHORT: ClassVar[bool] = True
     MAX_GROSS: ClassVar[float] = rules.MAX_GROSS
+    # A book sized exactly at MAX_GROSS goes over it after costs or a small price
+    # move, and the margin check then refuses the whole entry.
+    TARGET_GROSS: ClassVar[float] = 0.95
     LIVE_NEEDS_TA: ClassVar[bool] = False
 
     BOT_NAME: ClassVar[str]
@@ -133,4 +136,5 @@ class SatelliteBot(Bot):
         if dropped:
             logger.warning("%s: dropping out-of-universe symbols %s", self.bot_name, dropped)
         filtered = {sym: float(w) for sym, w in raw.items() if sym in allowed}
-        return rules.scale_to_gross(filtered, max_gross=self.MAX_GROSS)
+        # Rules return weights of a fully invested book (gross <= 1).
+        return {sym: w * self.TARGET_GROSS for sym, w in rules.scale_to_gross(filtered).items()}

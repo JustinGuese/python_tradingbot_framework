@@ -101,9 +101,9 @@ def test_observations_loaded_once_and_point_in_time_sliced(patched_init_db, monk
     # Before arrival_date -> data invisible -> None (hold)
     assert bot.targetWeights(_backtest_rows(("MATX",), "2026-06-02")) is None
     # On/after arrival_date (live row format) -> MATX 1.0
-    assert bot.targetWeights(_live_rows(("MATX",), "2026-06-03")) == {"MATX": 1.0}
+    assert bot.targetWeights(_live_rows(("MATX",), "2026-06-03")) == pytest.approx({"MATX": 0.95})
     # Subsequent bar reuses cached history (no extra DB query)
-    assert bot.targetWeights(_backtest_rows(("MATX",), "2026-06-04")) == {"MATX": 1.0}
+    assert bot.targetWeights(_backtest_rows(("MATX",), "2026-06-04")) == pytest.approx({"MATX": 0.95})
     assert calls == len(rules.RULE_SERIES["ships"])
 
 
@@ -121,7 +121,7 @@ def test_weights_within_universe_and_gross_capped(patched_init_db):
     w = bot.targetWeights(_live_rows(("CF", "NTR"), "2026-06-15"))
     assert w is not None
     assert set(w).issubset({"CF", "NTR"})
-    assert sum(abs(v) for v in w.values()) == pytest.approx(1.0)
+    assert sum(abs(v) for v in w.values()) == pytest.approx(0.95)
     assert w == pytest.approx({"CF": 0.5, "NTR": -0.5})
 
 
@@ -148,7 +148,7 @@ def test_outage_bot_stale_vs_flat_vs_active(patched_init_db):
     bot = SatOutageBot()
     # Active alert inside 10-session hold window: rival outage -> CF 0.5, NTR 0.5.
     w_active = bot.targetWeights(_backtest_rows(("CF", "NTR"), (last_obs + timedelta(days=2)).isoformat()))
-    assert w_active == {"CF": 0.5, "NTR": 0.5}
+    assert w_active == pytest.approx({"CF": 0.475, "NTR": 0.475})
     assert sum(abs(v) for v in w_active.values()) <= 1.0
 
     # Fresh data before drop -> flat {}
