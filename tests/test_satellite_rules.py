@@ -213,7 +213,7 @@ def test_ships_baseline_min_images_and_signal():
     assert base.mean() == pytest.approx(31.5)
 
     # 2024-03 has 3 clear images with median 45 -> z = (45 - 31.5) / 8.488 > 1 -> MATX 1.0 in April.
-    # 2024-04 has only 2 clear images -> May returns None.
+    # 2024-04 has only 2 clear images -> May holds until the 10th, then goes flat.
     # 2024-05 has 3 clear images with median 30 -> z < 1 -> {} in June.
     idx = pd.to_datetime(
         [
@@ -232,6 +232,7 @@ def test_ships_baseline_min_images_and_signal():
 
     assert rules.ships_weights(data, "2024-04-10") == {"MATX": 1.0}
     assert rules.ships_weights(data, "2024-05-10") is None
+    assert rules.ships_weights(data, "2024-05-11") == {}
     assert rules.ships_weights(data, "2024-06-10") == {}
 
 

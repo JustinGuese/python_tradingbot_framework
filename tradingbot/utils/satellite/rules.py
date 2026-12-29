@@ -131,6 +131,7 @@ SHIPS_VARIABLE = "ships"
 SHIPS_TICKER = "MATX"
 SHIPS_MIN_IMAGES = 3
 SHIPS_Z_THRESHOLD = 1.0
+SHIPS_DUE_DAY = 10  # the last snapshot run for the previous month
 
 # Fertilizer plant outages via Sentinel-5P NO2 excess (scripts/onetime_satellite_outages/common.py)
 OUTAGE_SITES: dict[str, tuple[float, float]] = {
@@ -749,7 +750,11 @@ def ships_weights(
     *,
     baseline: pd.Series | None = None,
 ) -> dict[str, float] | None:
-    """LA monthly median (>= 3 clear images) z vs 2019; ``z > 1`` holds ``MATX 1.0`` the next month."""
+    """LA monthly median (>= 3 clear images) z vs 2019; ``z > 1`` holds ``MATX 1.0`` the next month.
+
+    Until ``SHIPS_DUE_DAY`` a month without a median keeps the position (``None``);
+    after it, the month has no signal and the book goes flat.
+    """
     as_of_ts = _as_of_ts(as_of)
     target_month = as_of_ts.to_period("M") - 1
     base = load_la_2019_medians() if baseline is None else baseline
@@ -765,11 +770,9 @@ def ships_weights(
         min_images=SHIPS_MIN_IMAGES,
         as_of=as_of_ts,
     )
-    if target_month not in meds.index:
-        return None
-    val = float(meds.loc[target_month])
+    val = float(meds.loc[target_month]) if target_month in meds.index else np.nan
     if not np.isfinite(val):
-        return None
+        return None if as_of_ts.day <= SHIPS_DUE_DAY else {}
     z = (val - base_mean) / base_std
     if z > SHIPS_Z_THRESHOLD:
         return {SHIPS_TICKER: 1.0}
