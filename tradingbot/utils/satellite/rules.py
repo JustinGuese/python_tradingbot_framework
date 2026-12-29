@@ -765,11 +765,10 @@ def ships_weights(
     if not np.isfinite(base_std) or base_std <= 0.0:
         return None
 
-    meds = ships_monthly_medians(
-        data.get(series_key(SHIPS_REGION, SHIPS_VARIABLE)),
-        min_images=SHIPS_MIN_IMAGES,
-        as_of=as_of_ts,
-    )
+    series = data.get(series_key(SHIPS_REGION, SHIPS_VARIABLE))
+    if series is None or series.empty:
+        return None
+    meds = ships_monthly_medians(series, min_images=SHIPS_MIN_IMAGES, as_of=as_of_ts)
     val = float(meds.loc[target_month]) if target_month in meds.index else np.nan
     if not np.isfinite(val):
         return None if as_of_ts.day <= SHIPS_DUE_DAY else {}
