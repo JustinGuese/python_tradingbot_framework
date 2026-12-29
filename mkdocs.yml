@@ -94,6 +94,7 @@ nav:
       - Volatility-Managed QQQ: backtests/volmanaged-qqq-2026-11.md
       - Satellite Outage Alerts: backtests/satellite-outages-2026-12.md
       - Coffee and Cocoa Weather Signals: backtests/satellite-softs-2026-12.md
+      - Other Satellite Ideas: backtests/satellite-ideas-2026-12.md
       - Prop-Firm Challenge Simulator: backtests/prop-challenge-2026-11.md
       - Sleeve Blend Parity: backtests/sleeveblend-parity-2026-11.md
       - Sleeve Blend Volatility Scaling: backtests/blend-volscale-2026-11.md

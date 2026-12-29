@@ -1,7 +1,9 @@
 """NASA POWER (MERRA-2) daily rain, root-zone soil moisture, max temperature per region -> power.csv."""
 import json, requests, numpy as np, pandas as pd, numcodecs
 from concurrent.futures import ThreadPoolExecutor
-from regions import REGIONS
+import regions
+REGIONS = regions.REGIONS
+VARS = getattr(regions, "VARS", ("PRECTOTCORR", "GWETROOT", "T2M_MAX"))
 B = "https://nasa-power.s3.amazonaws.com/merra2/temporal/power_merra2_daily_temporal_utc.zarr"
 meta = requests.get(f"{B}/.zmetadata", timeout=120).json()["metadata"]
 def chunk(var, key):
@@ -30,7 +32,7 @@ def series(var, la, lo):
 def one(job):
     m, var = job
     return m, var, np.nanmean([series(var, la, lo) for la, lo in REGIONS[m]], axis=0)
-jobs = [(m, v) for m in REGIONS for v in ("PRECTOTCORR", "GWETROOT", "T2M_MAX")]
+jobs = [(m, v) for m in REGIONS for v in VARS]
 with ThreadPoolExecutor(9) as ex:
     out = {f"{m}|{v}": s for m, v, s in ex.map(one, jobs)}
 df = pd.DataFrame(out, index=dates)[: "2026-12-28"].dropna(how="all")
