@@ -122,7 +122,7 @@ def test_weights_within_universe_and_gross_capped(patched_init_db):
     assert w is not None
     assert set(w).issubset({"CF", "NTR"})
     assert sum(abs(v) for v in w.values()) == pytest.approx(0.95)
-    assert w == pytest.approx({"CF": 0.5, "NTR": -0.5})
+    assert w == pytest.approx({"CF": 0.475, "NTR": -0.475})
 
 
 def test_outage_bot_stale_vs_flat_vs_active(patched_init_db):
