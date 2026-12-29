@@ -1245,6 +1245,43 @@ bots:
   suspend: false
 
 
+# Satellite and weather signals (paper, UNPROVEN; docs/backtests/satellite-paper-tests-2026-12.md).
+# Eight bots run at once, so read an edge only at t >= 2.8, not 2.
+# Data jobs first. The backtests need history loaded with `tradingbot.satbackfill`
+# (it stamps arrival dates); the jobs below only add recent data.
+- name: satweathersnapshot
+  schedule: "0 12 * * 1"
+- name: satgefssnapshot
+  # Friday's 00z run; Saturday retries, and does nothing when Friday worked.
+  schedule: "0 12 * * 5,6"
+- name: satshipssnapshot
+  # Counts the previous month; the 10th retries scenes that were late.
+  schedule: "0 10 3,10 * *"
+- name: satno2snapshot
+  schedule: "30 12 * * *"
+- name: satforecasts
+  schedule: "30 12 * * 1"
+
+# London-listed: Monday while the LSE is open.
+- name: sat_coffeebrazilbot
+  schedule: "0 14 * * 1"
+- name: sat_coffeevietnambot
+  schedule: "3 14 * * 1"
+- name: sat_cocoabot
+  schedule: "6 14 * * 1"
+# ASX-listed: Tuesday while the ASX is open.
+- name: sat_cattlebot
+  schedule: "0 2 * * 2"
+- name: sat_almondbot
+  schedule: "0 15 * * 1"
+# Holds Friday's forecast for the following week, so it trades on Monday.
+- name: sat_gasbot
+  schedule: "10 15 * * 1"
+- name: sat_shipsbot
+  schedule: "5 15 * * 1"
+- name: sat_outagebot
+  schedule: "30 15 * * 1-5"
+
 # Background (both were unscheduled until 2026-11-19) — multiassetcarrybot and shortvolcarrybot are implemented,
 # tested, and have each been through one round of diagnosed-and-fixed design
 # errors. Both improved materially; neither cleared the bar, so neither is

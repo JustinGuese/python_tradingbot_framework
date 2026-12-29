@@ -16,6 +16,7 @@ import logging
 import re
 import xml.etree.ElementTree as ET
 from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -41,6 +42,7 @@ NO2_MIN_RING_VALID = 0.3
 NO2_MAX_DELTA_HOURS = 4.0
 NO2_NEIGHBOUR_LIMIT = 8
 DEFAULT_LOOKBACK_DAYS = 5
+NO2_WORKERS = 24  # a remote read is almost all waiting
 
 HttpGet = Callable[..., Any]
 No2ReadFn = Callable[[str, float, float, float], tuple[np.ndarray, float | None]]
@@ -152,7 +154,9 @@ def read_no2_window(
     import rasterio
     from rasterio.windows import from_bounds
 
-    with rasterio.open(url) as dataset:
+    # Without these GDAL probes for sidecar files on every open (4 s instead of 2 s).
+    env = rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", CPL_VSIL_CURL_ALLOWED_EXTENSIONS=".tif")
+    with env, rasterio.open(url) as dataset:
         win = from_bounds(lon - radius, lat - radius, lon + radius, lat + radius, dataset.transform)
         arr = dataset.read(1, window=win, boundless=True, fill_value=np.nan, masked=False).astype(float)
         return arr, dataset.nodata
@@ -249,34 +253,44 @@ def capture_no2(
     result = No2CaptureResult(
         due=any(d <= due_cutoff for d in missing_by_day) if start is None else bool(missing_by_day)
     )
-    rows: list[dict[str, Any]] = []
-    for day in sorted(missing_by_day):
-        try:
-            keys = list_no2_keys(day, kind=kind, http_get=http_get)
-        except Exception as exc:
-            result.failed.append(day.isoformat())
-            logger.warning("S5P listing failed for %s (%s): %s", day, kind, exc)
-            continue
-        if not keys:
-            logger.info("S5P %s (%s): no granules listed", day, kind)
-            continue
-        for site in missing_by_day[day]:
-            lat, lon = OUTAGE_SITES[site]
-            val = fetch_site_day(site, lat, lon, day, keys, read_fn=read_fn)
-            if val is None:
-                continue
-            rows.append(
-                {
-                    "region": site,
-                    "variable": OUTAGE_NO2_VARIABLE,
-                    "obs_date": day,
-                    "value": val,
-                }
-            )
-            result.site_days_ok += 1
 
-    if rows:
-        result.rows = store.add_observations(S5P_SOURCE, rows, backfill=backfill)
+    def _list(day: dt.date) -> tuple[dt.date, list[str] | None]:
+        try:
+            return day, list_no2_keys(day, kind=kind, http_get=http_get)
+        except Exception as exc:
+            logger.warning("S5P listing failed for %s (%s): %s", day, kind, exc)
+            return day, None
+
+    def _value(job: tuple[dt.date, str, list[str]]) -> dict[str, Any] | None:
+        day, site, keys = job
+        val = fetch_site_day(site, *OUTAGE_SITES[site], day, keys, read_fn=read_fn)
+        if val is None:
+            return None
+        return {"region": site, "variable": OUTAGE_NO2_VARIABLE, "obs_date": day, "value": val}
+
+    # Saved month by month, so a long backfill that dies keeps what it already read.
+    months: dict[tuple[int, int], list[dt.date]] = {}
+    for day in sorted(missing_by_day):
+        months.setdefault((day.year, day.month), []).append(day)
+
+    with ThreadPoolExecutor(max_workers=NO2_WORKERS) as ex:
+        for days in months.values():
+            jobs: list[tuple[dt.date, str, list[str]]] = []
+            for day, keys in ex.map(_list, days):
+                if keys is None:
+                    result.failed.append(day.isoformat())
+                elif not keys:
+                    logger.info("S5P %s (%s): no granules listed", day, kind)
+                else:
+                    jobs.extend((day, site, keys) for site in missing_by_day[day])
+            rows = [row for row in ex.map(_value, jobs) if row is not None]
+            result.site_days_ok += len(rows)
+            if rows:
+                result.rows += store.add_observations(S5P_SOURCE, rows, backfill=backfill)
+                logger.info(
+                    "S5P through %s: %d site-days, %d rows inserted", days[-1], result.site_days_ok, result.rows
+                )
+
     logger.info(
         "S5P %s (%s..%s): %d site-days fetched, %d inserted", kind, start_dt, end_dt, result.site_days_ok, result.rows
     )

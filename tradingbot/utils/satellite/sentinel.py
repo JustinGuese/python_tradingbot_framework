@@ -171,7 +171,8 @@ def read_cog_window(url: str, box: tuple[float, float, float, float]) -> np.ndar
     from rasterio.warp import transform_bounds
     from rasterio.windows import from_bounds
 
-    with rasterio.open(url) as dataset:
+    env = rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", CPL_VSIL_CURL_ALLOWED_EXTENSIONS=".tif,.json")
+    with env, rasterio.open(url) as dataset:
         bounds = transform_bounds("EPSG:4326", dataset.crs, *box)
         win = from_bounds(*bounds, dataset.transform).round_offsets().round_lengths()
         return dataset.read(1, window=win, boundless=True, fill_value=0)
@@ -327,27 +328,27 @@ def fetch_area_ships(
         return []
 
     land = build_land_mask(sample_imgs)
-    rows: list[dict[str, Any]] = []
-    for d in target_days:
+
+    def _count(d: date) -> dict[str, Any] | None:
+        # Images outside the mask sample are dropped once counted, to keep memory flat.
         nir = cache.get(d)
         if nir is None:
             loaded = _load(d)
             if loaded is None:
-                continue
+                return None
             nir = loaded[1]
         if nir.shape != land.shape:
             logger.warning("Sentinel-2 shape mismatch for %s %s: %s vs %s", area, d, nir.shape, land.shape)
-            continue
-        counts = count_ships(nir, land)
-        rows.append(
-            {
-                "region": area,
-                "variable": SHIPS_VARIABLE,
-                "obs_date": d,
-                "value": float(counts["ships"]),
-            }
-        )
-    return rows
+            return None
+        ships = count_ships(nir, land)["ships"]
+        return {"region": area, "variable": SHIPS_VARIABLE, "obs_date": d, "value": float(ships)}
+
+    if use_serial:
+        counted = [_count(d) for d in target_days]
+    else:
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            counted = list(ex.map(_count, target_days))
+    return [row for row in counted if row is not None]
 
 
 def capture_ships(

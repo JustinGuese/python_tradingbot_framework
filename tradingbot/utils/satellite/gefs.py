@@ -40,6 +40,7 @@ OPERATIONAL_BASE = "https://noaa-gefs-pds.s3.amazonaws.com"
 GEFS_ARCHIVE_GAP_START = date(2020, 1, 1)
 GEFS_ARCHIVE_GAP_END = date(2020, 9, 30)
 DEFAULT_LOOKBACK_WEEKS = 4
+FRIDAY_WORKERS = 6  # each Friday already reads its lead times in parallel
 
 HttpGet = Callable[..., Any]
 DecodeFn = Callable[[bytes], float]
@@ -215,19 +216,29 @@ def capture_gefs(
     todo = missing_fridays(start_dt, end_dt, have_both)
 
     result = GefsCaptureResult(due=any(d <= due_cutoff for d in todo) if start is None else bool(todo))
-    for day in todo:
+
+    def _one(day: date) -> tuple[date, tuple[float, float] | None]:
         try:
-            wk1, wk2 = fetch_friday(day, http_get=http_get, decode_fn=decode_fn)
-            rows = [
-                {"region": GAS_WEATHER_REGION, "variable": GAS_GEFS_WK1_VAR, "obs_date": day, "value": wk1},
-                {"region": GAS_WEATHER_REGION, "variable": GAS_GEFS_WK2_VAR, "obs_date": day, "value": wk2},
-            ]
-            inserted = store.add_observations(GEFS_SOURCE, rows, backfill=backfill)
-            result.rows += inserted
-            result.fridays_ok += 1
-            logger.info("GEFS %s: wk1=%.2f wk2=%.2f (%d inserted)", day, wk1, wk2, inserted)
+            return day, fetch_friday(day, http_get=http_get, decode_fn=decode_fn)
         except Exception as exc:
-            result.failed.append(day.isoformat())
             logger.warning("GEFS fetch failed for %s: %s", day, exc)
+            return day, None
+
+    # Saved a few weeks at a time, so a long backfill that dies keeps what it already read.
+    with ThreadPoolExecutor(max_workers=FRIDAY_WORKERS) as ex:
+        for i in range(0, len(todo), FRIDAY_WORKERS):
+            for day, value in ex.map(_one, todo[i : i + FRIDAY_WORKERS]):
+                if value is None:
+                    result.failed.append(day.isoformat())
+                    continue
+                wk1, wk2 = value
+                rows = [
+                    {"region": GAS_WEATHER_REGION, "variable": GAS_GEFS_WK1_VAR, "obs_date": day, "value": wk1},
+                    {"region": GAS_WEATHER_REGION, "variable": GAS_GEFS_WK2_VAR, "obs_date": day, "value": wk2},
+                ]
+                inserted = store.add_observations(GEFS_SOURCE, rows, backfill=backfill)
+                result.rows += inserted
+                result.fridays_ok += 1
+                logger.info("GEFS %s: wk1=%.2f wk2=%.2f (%d inserted)", day, wk1, wk2, inserted)
 
     return result
