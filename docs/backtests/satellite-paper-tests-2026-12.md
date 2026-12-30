@@ -21,7 +21,7 @@ return of holding QQQ over the same window.
 | SatCattleBot | wet pasture → long ELD.AX, AAC.AX | 2006-06 → 2026 | −8.7% | −1.48 | 0.01 | 0.01 | −93% | +16.0% |
 | SatCocoaBot | dry and hot in West Africa → long COCO.L | 2009-12 → 2026 | −9.8% | −1.54 | −0.07 | −0.05 | −93% | +18.3% |
 | SatCoffeeVietnamBot | dry and hot in Vietnam → long COFF.L | 2019-02 → 2026-12 | −20.1% | −1.80 | −0.09 | −0.07 | −90% | +20.1% |
-| SatOutageBot | a fertilizer plant stops emitting NO2 → CF, NTR | pending | | | | | | |
+| SatOutageBot | a fertilizer plant stops emitting NO2 → CF, NTR | 2020 → 2026 | +1.8% | 0.21 | 0.17 | 0.18 | −45% | +18.4% |
 
 **Do not read the coffee-Brazil row as an edge.**
 
@@ -34,10 +34,45 @@ return of holding QQQ over the same window.
 
 ## The outage alert fires far more often than plants stop
 
-On the NO2 history downloaded so far (56 months), the rule raises 2–4 alerts per
-plant per year and would hold a position on 55% of sessions. The
+On the full NO2 history (2019-01 → 2026-12) the rule raises about 2.5 alerts per
+plant per year (between 0 and 5) and holds a position on 54% of sessions. The
 [outage study](satellite-outages-2026-12.md) found about six real events in five
 years, so most alerts are false alarms. The threshold was left as specified.
+
+Over 2020–2026 the bot returned 20% in total, against 134% for holding CF and
+NTR. Alpha was −1.6%/yr (t −0.12) in the first half and +6.6% (t 0.67) in the
+second.
+
+## Follow-ups on 2026-12-30: no bot changed
+
+**Coffee Brazil, on a period nothing had been tested on.** The live rule,
+unchanged, on the coffee future KC=F:
+
+| Period | Alpha/yr vs QQQ | t | Max DD |
+|---|---|---|---|
+| 2000–2009 (new) | +5.7% | 0.72 | −43% |
+| 2010–2018 | +1.2% | 0.14 | −64% |
+| 2019–2026 | +18.5% | 1.73 | −42% |
+| 2000–2026 | +8.3% | 1.60 | −64% |
+
+Positive in all three, which is mildly encouraging. But in 2000–2009 holding
+coffee did as well (+7.6%, t 0.71), and most of the gain is after 2019. Still
+unproven. KC=F is a spliced front-month future, so it leaves out roll cost.
+
+**Gas retune, walk-forward.** 60 variants (climatology and bias windows, z-score
+band, volatility target), ranked on 2013–2019 and judged on 2020–2026. None of
+the five best holds up: −11.5% to +3.7%/yr, t at most 0.48. The live rules made
++5.0% (t 0.47) in the first period and −17.2% (t −0.97) in the second. This agrees
+with the [ideas study](satellite-ideas-2026-12.md): the market already prices the
+public forecast.
+
+Both use a simpler daily simulator than the table above. On COFF.L 2019–2026 it
+gives +21.2% (t 2.11) against the bot backtest's +20.4% (t 2.00).
+
+```bash
+python scripts/onetime_satellite_followup.py          # coffee and gas
+python scripts/onetime_satellite_followup.py outage   # outage row and alert counts
+```
 
 ## What is not comparable to real trading
 
