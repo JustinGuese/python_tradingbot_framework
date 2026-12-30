@@ -109,7 +109,7 @@ Each bot's backtest at full size and sized to 20% volatility:
 
 Every worst drop shrinks. Alpha shrinks too in seven of eight, mostly because the
 positions are smaller. It is risk control, not an improvement in the signals: t is
-lower for five and higher for three.
+lower for six and higher for two.
 
 ## Data added
 
