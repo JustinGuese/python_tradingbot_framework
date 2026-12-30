@@ -1,4 +1,4 @@
-"""SatGasBot — GEFS week-2 temperature-anomaly natural gas signal on UNG."""
+"""SatGasBot — winter natural gas short on UNG with a GEFS week-1 forecast veto."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from tradingbot.utils.satellite.bot import SatelliteBot
 
 
 class SatGasBot(SatelliteBot):
-    """Long/short UNG from bias-corrected GEFS days 8-14 degree-day anomaly."""
+    """Winter short UNG, lifted when the GEFS days 1-7 degree-day anomaly is high."""
 
     BOT_NAME: ClassVar[str] = "SatGasBot"
     UNIVERSE: ClassVar[tuple[str, ...]] = (rules.GAS_TICKER,)

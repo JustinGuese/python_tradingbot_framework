@@ -13,7 +13,7 @@ from tradingbot.utils.satellite.bot import SatelliteBot
 
 
 class SatCoffeeVietnamBot(SatelliteBot):
-    """Long/short COFF.L from Vietnam coffee-belt rain, soil moisture, and heat."""
+    """November-April long COFF.L if the Vietnam coffee belt ran hot six months earlier."""
 
     BOT_NAME: ClassVar[str] = "SatCoffeeVietnamBot"
     UNIVERSE: ClassVar[tuple[str, ...]] = (rules.SOFTS_TICKERS["coffee_vietnam"],)

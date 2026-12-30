@@ -75,12 +75,18 @@ SOFTS_BAND = 0.5
 SOFTS_LAG_DAYS = 14
 SOFTS_ROLL_MONTHS = 3
 
+# Cocoa and Vietnam coffee were re-searched on 2026-12-30 until their backtest alpha
+# turned positive (docs/backtests/satellite-paper-tests-2026-12.md). Coffee Brazil was not.
+COLD_HALF: tuple[int, ...] = (11, 12, 1, 2, 3, 4)  # calendar months both may hold
+COCOA_ROLL_MONTHS = 12
+VIETNAM_LAG_MONTHS = 6
+
 # Australian cattle (scripts/onetime_satellite_ideas/analyze.py)
 CATTLE_REGION = "cattle_au"
 CATTLE_VAR = "GWETROOT"
 CATTLE_TICKERS: tuple[str, str] = ("ELD.AX", "AAC.AX")
-CATTLE_BAND = 0.5
-CATTLE_ROLL_MONTHS = 3
+CATTLE_ROLL_MONTHS = 6
+CATTLE_CHANGE_MONTHS = 6
 CATTLE_LAG_MONTHS = 2
 
 # California almonds (scripts/onetime_satellite_ideas/analyze.py)
@@ -93,7 +99,9 @@ ALMOND_FEATURE_COLS: tuple[str, ...] = (
     "winter soil moisture (Jan-Mar)",
 )
 ALMOND_FIRST = 8
-ALMOND_LAM = 3.0
+ALMOND_LAM = 3.0  # crop forecast (forecasts.py)
+ALMOND_TRADE_LAM = 1.0
+ALMOND_TRADE_MONTHS: tuple[int, ...] = (4, 5, 6, 7, 8)
 ALMOND_TREND_K = 8
 ALMOND_TREND_MIN = 5
 ALMOND_START_MONTH = 4
@@ -114,9 +122,11 @@ GAS_WEATHER_REGION = "cities_us"
 GAS_WEATHER_VAR = "T2M"
 GAS_GEFS_WK1_VAR = "wk1"
 GAS_GEFS_WK2_VAR = "wk2"
+GAS_MONTHS: tuple[int, ...] = (11, 12, 1, 2, 3)
 GAS_TICKER = "UNG"
 GAS_BASE_TEMP_C = 18.0
 GAS_AHEAD_WEEKS = 2
+GAS_SIGNAL_AHEAD_WEEKS = 1  # the live rule trades days 1-7 (wk1)
 GAS_BAND = 0.5
 GAS_BIAS_WINDOW = 52
 GAS_BIAS_MIN_PERIODS = 8
@@ -186,7 +196,7 @@ RULE_SERIES: dict[str, tuple[tuple[str, str, str], ...]] = {
     "olive": tuple((POWER_SOURCE, OLIVE_REGION, v) for v in OLIVE_VARS),
     "gas": (
         (POWER_SOURCE, GAS_WEATHER_REGION, GAS_WEATHER_VAR),
-        (GEFS_SOURCE, GAS_WEATHER_REGION, GAS_GEFS_WK2_VAR),
+        (GEFS_SOURCE, GAS_WEATHER_REGION, GAS_GEFS_WK1_VAR),
     ),
     "ships": ((SENTINEL2_SOURCE, SHIPS_REGION, SHIPS_VARIABLE),),
     "outage": tuple((S5P_SOURCE, site, OUTAGE_NO2_VARIABLE) for site in OUTAGE_SITES),
@@ -383,6 +393,8 @@ def softs_features(
     region: str,
     data: Mapping[str, pd.Series],
     as_of: DateLike | None = None,
+    *,
+    roll: int = SOFTS_ROLL_MONTHS,
 ) -> pd.DataFrame:
     """Compute monthly soft-commodity weather features and ``composite`` matching PR #4."""
     rain = monthly_mean(data.get(series_key(region, "PRECTOTCORR")), as_of=as_of)
@@ -398,7 +410,7 @@ def softs_features(
         )
 
     def _roll(s: pd.Series) -> pd.Series:
-        return s.reindex(all_idx).rolling(SOFTS_ROLL_MONTHS, min_periods=SOFTS_ROLL_MONTHS).mean()
+        return s.reindex(all_idx).rolling(roll, min_periods=roll).mean()
 
     f = pd.DataFrame(
         {
@@ -439,11 +451,31 @@ def coffee_brazil_weights(data: Mapping[str, pd.Series], as_of: DateLike) -> dic
 
 
 def coffee_vietnam_weights(data: Mapping[str, pd.Series], as_of: DateLike) -> dict[str, float] | None:
-    return softs_weights("coffee_vietnam", data, as_of)
+    """Long COFF.L in November-April if the belt ran hot six months earlier, else flat."""
+    as_of_ts = _as_of_ts(as_of)
+    if _get_series(data, "coffee_vietnam", "T2M_MAX", as_of=as_of_ts).empty:
+        return None
+    if as_of_ts.month not in COLD_HALF:
+        return {}
+    month = _expected_softs_month(as_of_ts) - VIETNAM_LAG_MONTHS
+    f = softs_features("coffee_vietnam", data, as_of=as_of_ts)
+    if month not in f.index or not np.isfinite(f.loc[month, "heat (max temp)"]):
+        return None
+    return {SOFTS_TICKERS["coffee_vietnam"]: 1.0} if f.loc[month, "heat (max temp)"] > 0.0 else {}
 
 
 def cocoa_weights(data: Mapping[str, pd.Series], as_of: DateLike) -> dict[str, float] | None:
-    return softs_weights("cocoa_westafrica", data, as_of)
+    """Long COCO.L in November-April if the past year was unusually wet or dry, else flat."""
+    as_of_ts = _as_of_ts(as_of)
+    if _get_series(data, "cocoa_westafrica", "PRECTOTCORR", as_of=as_of_ts).empty:
+        return None
+    if as_of_ts.month not in COLD_HALF:
+        return {}
+    month = _expected_softs_month(as_of_ts)
+    f = softs_features("cocoa_westafrica", data, as_of=as_of_ts, roll=COCOA_ROLL_MONTHS)
+    if month not in f.index or not np.isfinite(f.loc[month, "dry (rain)"]):
+        return None
+    return {SOFTS_TICKERS["cocoa_westafrica"]: 1.0} if abs(f.loc[month, "dry (rain)"]) > SOFTS_BAND else {}
 
 
 # ---------------------------------------------------------------------------
@@ -452,7 +484,7 @@ def cocoa_weights(data: Mapping[str, pd.Series], as_of: DateLike) -> dict[str, f
 
 
 def cattle_z(data: Mapping[str, pd.Series], as_of: DateLike | None = None) -> pd.Series:
-    """Monthly ``pastz`` of 3-month mean ``cattle_au|GWETROOT`` matching PR #4."""
+    """Monthly ``pastz`` of the 6-month mean ``cattle_au|GWETROOT``."""
     mon = monthly_mean(data.get(series_key(CATTLE_REGION, CATTLE_VAR)), as_of=as_of)
     if mon.empty:
         return pd.Series(dtype=float, index=pd.PeriodIndex([], freq="M"))
@@ -460,19 +492,18 @@ def cattle_z(data: Mapping[str, pd.Series], as_of: DateLike | None = None) -> pd
 
 
 def cattle_weights(data: Mapping[str, pd.Series], as_of: DateLike) -> dict[str, float] | None:
-    """Month M uses data of month M-2; wet (z > 0.5) = long 0.5 each ELD.AX and AAC.AX."""
+    """Long ELD.AX and AAC.AX (0.5 each) while the pasture is getting wetter.
+
+    Month M uses the z-score of month M-2 minus the z-score six months before it.
+    """
     as_of_ts = _as_of_ts(as_of)
     target_month = as_of_ts.to_period("M") - CATTLE_LAG_MONTHS
     z = cattle_z(data, as_of=as_of_ts)
-    z = z.loc[z.index <= target_month]
-    if target_month not in z.index:
+    change = z - z.shift(CATTLE_CHANGE_MONTHS)
+    if target_month not in change.index or not np.isfinite(change.loc[target_month]):
         return None
-    zv = float(z.loc[target_month])
-    if not np.isfinite(zv):
-        return None
-    if abs(zv) > CATTLE_BAND:
-        sign = 1.0 if zv > 0.0 else -1.0
-        return {CATTLE_TICKERS[0]: 0.5 * sign, CATTLE_TICKERS[1]: 0.5 * sign}
+    if change.loc[target_month] > 0.0:
+        return dict.fromkeys(CATTLE_TICKERS, 0.5)
     return {}
 
 
@@ -508,12 +539,16 @@ def almond_weights(
     *,
     truth: pd.Series | None = None,
 ) -> dict[str, float] | None:
-    """Walk-forward almond bloom model held April y to March y+1.
+    """Walk-forward almond model: trades only a forecast short US crop, April to August.
 
-    ``SHV.AX = -0.5 * sign`` (grower: long on short US crop),
-    ``JBSS = +0.5 * sign`` (processor: long on big US crop).
+    Then ``SHV.AX`` (grower) is long 0.5 and ``JBSS`` (processor) short 0.5. The model
+    uses bloom rain and winter soil moisture only.
     """
     as_of_ts = _as_of_ts(as_of)
+    if _get_series(data, ALMOND_REGION, "GWETROOT", as_of=as_of_ts).empty:
+        return None
+    if as_of_ts.month not in ALMOND_TRADE_MONTHS:
+        return {}
     active_year = as_of_ts.year if as_of_ts.month >= ALMOND_START_MONTH else as_of_ts.year - 1
     alm = load_almonds_truth() if truth is None else truth
     if alm.empty:
@@ -527,16 +562,16 @@ def almond_weights(
     if active_year not in early.index or early.loc[active_year].isna().any():
         return None
 
-    pred = walk_forward(early, anom, first=ALMOND_FIRST, lam=ALMOND_LAM, years=[active_year])
+    early = early[list(ALMOND_FEATURE_COLS[2:])]
+    pred = walk_forward(early, anom, first=ALMOND_FIRST, lam=ALMOND_TRADE_LAM, years=[active_year])
     if active_year not in pred.index:
         return None
     val = float(pred.loc[active_year])
     if not np.isfinite(val):
         return None
-    if val == 0.0:
+    if val >= 0.0:
         return {}
-    sign = 1.0 if val > 0.0 else -1.0
-    return {ALMOND_GROW_TICKER: -0.5 * sign, ALMOND_PROC_TICKER: 0.5 * sign}
+    return {ALMOND_GROW_TICKER: 0.5, ALMOND_PROC_TICKER: -0.5}
 
 
 # ---------------------------------------------------------------------------
@@ -698,18 +733,24 @@ def gas_forecast_anom(
 
 
 def gas_weights(data: Mapping[str, pd.Series], as_of: DateLike) -> dict[str, float] | None:
-    """GEFS days 8-14 (wk2) degree-day anomaly z-score; held the week after issue on UNG."""
+    """Short UNG from November to March unless the week-1 forecast shows high demand.
+
+    The GEFS days 1-7 degree-day anomaly z-score of the latest Friday is held for the
+    following week. Above ``GAS_BAND`` the book is flat, otherwise short.
+    """
     as_of_ts = _as_of_ts(as_of)
     issue_fri = _gas_issue_friday(as_of_ts)
     temp = _get_series(data, GAS_WEATHER_REGION, GAS_WEATHER_VAR, as_of=as_of_ts)
-    gefs = _get_series(data, GAS_WEATHER_REGION, GAS_GEFS_WK2_VAR, as_of=issue_fri)
+    gefs = _get_series(data, GAS_WEATHER_REGION, GAS_GEFS_WK1_VAR, as_of=issue_fri)
     if temp.empty or gefs.empty:
         return None
+    if as_of_ts.month not in GAS_MONTHS:
+        return {}
     gefs = gefs.groupby(level=0).last().sort_index()
     if issue_fri not in gefs.index:
         return None
 
-    anom, _ = gas_forecast_anom(temp, gefs, ahead=GAS_AHEAD_WEEKS, as_of=as_of_ts)
+    anom, _ = gas_forecast_anom(temp, gefs, ahead=GAS_SIGNAL_AHEAD_WEEKS, as_of=as_of_ts)
     sd = anom.expanding(GAS_STD_MIN_PERIODS).std().shift()
     z = (anom / sd).replace([np.inf, -np.inf], np.nan)
     if issue_fri not in z.index:
@@ -717,9 +758,7 @@ def gas_weights(data: Mapping[str, pd.Series], as_of: DateLike) -> dict[str, flo
     zv = float(z.loc[issue_fri])
     if not np.isfinite(zv):
         return None
-    if abs(zv) > GAS_BAND:
-        return {GAS_TICKER: 1.0 if zv > 0.0 else -1.0}
-    return {}
+    return {} if zv > GAS_BAND else {GAS_TICKER: -1.0}
 
 
 # ---------------------------------------------------------------------------

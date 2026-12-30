@@ -13,7 +13,7 @@ from tradingbot.utils.satellite.bot import SatelliteBot
 
 
 class SatAlmondBot(SatelliteBot):
-    """Walk-forward almond crop model: SHV.AX (-0.5*sign) vs JBSS (+0.5*sign)."""
+    """Walk-forward almond model: April-August long SHV.AX, short JBSS on a forecast short crop."""
 
     BOT_NAME: ClassVar[str] = "SatAlmondBot"
     UNIVERSE: ClassVar[tuple[str, ...]] = (rules.ALMOND_GROW_TICKER, rules.ALMOND_PROC_TICKER)

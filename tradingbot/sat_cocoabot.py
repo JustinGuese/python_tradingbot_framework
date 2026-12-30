@@ -13,7 +13,7 @@ from tradingbot.utils.satellite.bot import SatelliteBot
 
 
 class SatCocoaBot(SatelliteBot):
-    """Long/short COCO.L from West Africa cocoa-belt rain, soil moisture, and heat."""
+    """November-April long COCO.L after an unusually wet or dry year in West Africa."""
 
     BOT_NAME: ClassVar[str] = "SatCocoaBot"
     UNIVERSE: ClassVar[tuple[str, ...]] = (rules.SOFTS_TICKERS["cocoa_westafrica"],)

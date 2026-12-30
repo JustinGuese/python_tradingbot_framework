@@ -13,7 +13,7 @@ from tradingbot.utils.satellite.bot import SatelliteBot
 
 
 class SatCattleBot(SatelliteBot):
-    """Long/short ELD.AX and AAC.AX (0.5 each) from lagged cattle_au GWETROOT z-score."""
+    """Long ELD.AX and AAC.AX (0.5 each) while lagged cattle_au soil moisture is rising."""
 
     BOT_NAME: ClassVar[str] = "SatCattleBot"
     UNIVERSE: ClassVar[tuple[str, ...]] = rules.CATTLE_TICKERS

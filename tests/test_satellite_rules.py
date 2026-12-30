@@ -97,20 +97,40 @@ def test_softs_matches_pr_and_enforces_14d_lag():
     assert rules.coffee_brazil_weights(data, "2025-03-01") is None
 
 
-def test_cattle_matches_pr_and_uses_m_minus_2():
+def test_vietnam_and_cocoa_hold_only_in_the_cold_half():
+    data = _daily_weather("2000-01-01", "2024-12-31", seed=4)
+    viet = rules.softs_features("coffee_vietnam", data)["heat (max temp)"]
+    cocoa = rules.softs_features("cocoa_westafrica", data, roll=12)["dry (rain)"]
+    for day in ("2022-11-21", "2023-01-16", "2023-03-20", "2024-02-19", "2024-04-15"):
+        month = pd.Timestamp(day).to_period("M") - 1  # month end + 14 days has passed
+        hot = viet.loc[month - 6] > 0.0  # six months earlier
+        assert rules.coffee_vietnam_weights(data, day) == ({"COFF.L": 1.0} if hot else {})
+        unusual = abs(cocoa.loc[month]) > 0.5  # very wet or very dry
+        assert rules.cocoa_weights(data, day) == ({"COCO.L": 1.0} if unusual else {})
+    # May to October is always flat, even on a stale feed.
+    assert rules.coffee_vietnam_weights(data, "2025-06-02") == {}
+    assert rules.cocoa_weights(data, "2025-06-02") == {}
+    assert rules.cocoa_weights(data, "2025-03-03") is None
+
+
+def test_cattle_buys_a_wetter_pasture_and_uses_m_minus_2():
     data = _daily_weather("2010-01-01", "2024-12-31", seed=2)
     s = data["cattle_au|GWETROOT"]
     mon = s.resample("MS").mean()[s.resample("MS").count() >= 25]
     mon.index = mon.index.to_period("M")
-    pr_z = _pr_pastz(mon.rolling(3).mean())
+    pr_z = _pr_pastz(mon.rolling(6).mean())
 
     got_z = rules.cattle_z(data)
     pd.testing.assert_series_equal(got_z, pr_z, check_names=False, atol=1e-12)
 
     # Month M = 2024-06 uses M-2 = 2024-04.
-    zv = pr_z.loc[pd.Period("2024-04", "M")]
-    expected = {"ELD.AX": 0.5 * np.sign(zv), "AAC.AX": 0.5 * np.sign(zv)} if abs(zv) > 0.5 else {}
-    assert rules.cattle_weights(data, "2024-06-05") == expected
+    change = pr_z - pr_z.shift(6)
+    seen = set()
+    for month in pd.period_range("2022-01", "2024-10", freq="M"):
+        expected = {"ELD.AX": 0.5, "AAC.AX": 0.5} if change.loc[month] > 0 else {}
+        assert rules.cattle_weights(data, (month + 2).to_timestamp() + pd.Timedelta(days=4)) == expected
+        seen.add(bool(expected))
+    assert seen == {True, False}
     assert rules.cattle_weights(data, "2025-04-01") is None
 
 
@@ -137,16 +157,19 @@ def test_almonds_and_olives_match_pr_walk_forward():
         }
     )
     pr_pred = _pr_walk_forward(early, anom, first=8, lam=3.0)
-    y = int(pr_pred.index[-1])  # 2025
-    sign = 1.0 if pr_pred.loc[y] > 0 else -1.0
-    expected = {"SHV.AX": -0.5 * sign, "JBSS": 0.5 * sign}
-    # Held April y to March y+1.
-    assert rules.almond_weights(data, f"{y}-04-01") == expected
-    assert rules.almond_weights(data, f"{y + 1}-03-20") == expected
+    got_pred = rules.walk_forward(rules.almond_features(data, alm.index), anom, first=8, lam=3.0)
+    pd.testing.assert_series_equal(got_pred, pr_pred, check_names=False, atol=1e-12)
 
-    # Before April y, active year is y-1.
-    sign_prev = 1.0 if pr_pred.loc[y - 1] > 0 else -1.0
-    assert rules.almond_weights(data, f"{y}-03-20") == {"SHV.AX": -0.5 * sign_prev, "JBSS": 0.5 * sign_prev}
+    # The bot's model: rain and soil moisture only, and only a short crop is traded, April to August.
+    traded = _pr_walk_forward(early.iloc[:, 2:], anom, first=8, lam=1.0)
+    seen = set()
+    for y, pred in traded.items():
+        expected = {"SHV.AX": 0.5, "JBSS": -0.5} if pred < 0 else {}
+        assert rules.almond_weights(data, f"{y}-04-30") == expected
+        assert rules.almond_weights(data, f"{y}-08-28") == expected
+        assert rules.almond_weights(data, f"{y}-09-05") == {}
+        seen.add(bool(expected))
+    assert seen == {True, False}
 
     # Olives "data up to May only" parity with PR #4
     oil = rules.load_olive_oil_truth()
@@ -170,7 +193,7 @@ def test_almonds_and_olives_match_pr_walk_forward():
     assert fc is not None and fc[0] == pytest.approx(pr_olive.iloc[-1]) and fc[1] == 0.0
 
 
-def test_gas_matches_pr_wk2_and_holds_week_after_issue():
+def test_gas_shorts_in_winter_unless_week1_demand_is_high():
     rng = np.random.default_rng(7)
     idx = pd.date_range("2012-01-01", "2024-12-31", freq="D", name="obs_date")
     doy = idx.dayofyear.to_numpy(dtype=float)
@@ -191,19 +214,27 @@ def test_gas_matches_pr_wk2_and_holds_week_after_issue():
     raw = pd.Series(wk2.values - clim.reindex(target).values, index=fris)
     err = pd.Series(wk2.values - degree.reindex(target).values, index=fris)
     pr_a2 = raw - err.shift(2).rolling(52, min_periods=8).mean()
-    pr_z = pr_a2 / pr_a2.expanding(26).std().shift()
 
     data = {"cities_us|T2M": temp, "cities_us|wk2": wk2}
     got_a2, _ = rules.gas_forecast_anom(temp, wk2, ahead=2)
     pd.testing.assert_series_equal(got_a2, pr_a2, check_names=False, check_freq=False, atol=1e-12)
 
-    issue = pd.Timestamp("2024-11-29")  # Friday
-    zv = pr_z.loc[issue]
-    expected = {"UNG": 1.0 if zv > 0 else -1.0} if abs(zv) > 0.5 else {}
-    # Held Saturday..Friday following issue Friday.
-    assert rules.gas_weights(data, "2024-12-02") == expected  # Monday after issue
-    assert rules.gas_weights(data, "2024-12-06") == expected  # Friday end of held week
-    # Missing issue Friday -> None.
+    wk1 = pd.Series(
+        degree.reindex(fris + pd.Timedelta(weeks=1)).to_numpy() + rng.normal(1.0, 2.0, len(fris)), index=fris
+    )
+    anom, _ = rules.gas_forecast_anom(temp, wk1, ahead=1)
+    z = anom / anom.expanding(26).std().shift()
+    data = {"cities_us|T2M": temp, "cities_us|wk1": wk1}
+
+    seen = set()
+    for issue in pd.date_range("2023-11-03", "2024-03-22", freq="W-FRI"):
+        expected = {} if z.loc[issue] > 0.5 else {"UNG": -1.0}
+        # Held Saturday..Friday following issue Friday.
+        assert rules.gas_weights(data, issue + pd.Timedelta(days=3)) == expected
+        seen.add(bool(expected))
+    assert seen == {True, False}
+    # April to October is flat; a missing issue Friday in winter is a hold.
+    assert rules.gas_weights(data, "2024-06-03") == {}
     assert rules.gas_weights(data, "2024-12-25") is None
 
 

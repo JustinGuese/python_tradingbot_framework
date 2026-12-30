@@ -126,7 +126,7 @@ def gas(qqq: pd.Series) -> None:
     results.sort(key=lambda x: -x[0])
     default = next(x for x in results if x[1:5] == (10, 52, 0.5, None))
     print("GAS, 60 variants ranked on 2013-2019")
-    for label, row in [("live rules", default)] + [(f"train #{i + 1}", r) for i, r in enumerate(results[:5])]:
+    for label, row in [("original", default)] + [(f"train #{i + 1}", r) for i, r in enumerate(results[:5])]:
         _, clim, bias, band, tv, pos = row
         print(f"  {label:11s} clim={clim:2d} bias={bias:3d} band={band:4.2f} voltarget={tv}")
         print(f"      train {stats(pos, ung, qqq, *TRAIN, borrow=0.03)}")

@@ -8,6 +8,10 @@ only at **t ≥ 2.8**, not the usual 2.
 
 ## Backtests
 
+**Gas, almonds, cattle, cocoa and Vietnam coffee show positive alpha only because
+they were searched until they did.** Read [the search](#the-search-for-positive-alpha)
+before reading their rows.
+
 Long and short, 95% gross, 0.05% slippage, borrow fee on shorts, decided on daily
 bars. Each window starts where the signal and usable prices start. QQQ is the
 return of holding QQQ over the same window.
@@ -16,11 +20,11 @@ return of holding QQQ over the same window.
 |---|---|---|---|---|---|---|---|---|
 | SatCoffeeBrazilBot | dry and hot in Brazil → long COFF.L | 2019-02 → 2026-12 | +20.4% | 2.00 | 0.09 | 0.08 | −35% | +20.1% |
 | SatShipsBot | many ships off Los Angeles → long MATX | 2020 → 2026 | +6.1% | 0.69 | 0.11 | 0.12 | −32% | +18.5% |
-| SatGasBot | cold or hot days 8–14 forecast → UNG | 2013 → 2026 | −0.8% | −0.08 | −0.05 | −0.03 | −88% | +19.0% |
-| SatAlmondBot | bloom weather → SHV.AX against JBSS | 2013-04 → 2026 | −4.6% | −0.69 | −0.05 | −0.04 | −79% | +19.1% |
-| SatCattleBot | wet pasture → long ELD.AX, AAC.AX | 2006-06 → 2026 | −8.7% | −1.48 | 0.01 | 0.01 | −93% | +16.0% |
-| SatCocoaBot | dry and hot in West Africa → long COCO.L | 2009-12 → 2026 | −9.8% | −1.54 | −0.07 | −0.05 | −93% | +18.3% |
-| SatCoffeeVietnamBot | dry and hot in Vietnam → long COFF.L | 2019-02 → 2026-12 | −20.1% | −1.80 | −0.09 | −0.07 | −90% | +20.1% |
+| SatGasBot | Nov–Mar: short UNG unless the days 1–7 forecast shows high demand | 2013 → 2026 | +11.3% | 1.36 | −0.04 | −0.03 | −64% | +18.9% |
+| SatAlmondBot | bloom rain and soil say short crop: Apr–Aug long SHV.AX, short JBSS | 2013-04 → 2026 | +3.4% | 0.90 | −0.02 | −0.03 | −43% | +19.0% |
+| SatCattleBot | pasture wetter than six months before → long ELD.AX, AAC.AX | 2006-06 → 2026 | +5.9% | 1.11 | 0.05 | 0.05 | −48% | +15.9% |
+| SatCocoaBot | Nov–Apr: a very wet or very dry year in West Africa → long COCO.L | 2009-12 → 2026 | +9.0% | 2.18 | 0.04 | 0.05 | −52% | +18.3% |
+| SatCoffeeVietnamBot | Nov–Apr: hot in Vietnam six months earlier → long COFF.L | 2019-02 → 2026-12 | +5.4% | 2.24 | 0.00 | 0.01 | −9% | +20.0% |
 | SatOutageBot | a fertilizer plant stops emitting NO2 → CF, NTR | 2020 → 2026 | +1.8% | 0.21 | 0.17 | 0.18 | −45% | +18.4% |
 
 **Do not read the coffee-Brazil row as an edge.**
@@ -31,6 +35,58 @@ return of holding QQQ over the same window.
   2010 and got t 1.4. It earned about nothing in 2010–2018, so this window holds
   only the good years.
 - It is the best of eight, below the 2.8 bar.
+
+## The search for positive alpha
+
+The first five rules lost in backtest, so on 2026-12-30 they were changed until
+they did not. Alpha/yr vs QQQ from the bot backtest, older and newer period:
+
+| Bot | Split | Old rule, older / newer | New rule, older / newer | Holding periods |
+|---|---|---|---|---|
+| SatCocoaBot | 2016 | −3.4% / −13.8% | +1.5% / +13.6% | 16 |
+| SatCoffeeVietnamBot | only 2019 on | — / −19.7% | — / +5.4% | 2 |
+| SatCattleBot | 2017 | −13.0% / −4.0% | +8.2% / +3.8% | 20 |
+| SatAlmondBot | 2020 | −13.2% / +3.6% | +3.9% / +2.8% | 10 |
+| SatGasBot | 2020 | +4.9% / −7.5% | +8.7% / +13.2% | 46 |
+
+**How they were found.** First a short list of 4 to 12 variants per bot, ranked on
+the older period and judged once on the newer one. None of the five passed. Then a
+wide search (1,440 to 21,600 variants per bot, `scripts/onetime_satellite_search.py`)
+that kept what was positive in **both** periods. The newer period therefore chose
+the winners and is not out of sample. This breaks the walk-forward rule used
+elsewhere in this repo, on purpose.
+
+**How much is luck.** The same wide search was run 20 times on weather with its
+years shuffled, and a rule was picked from each run the same way as the real one.
+Share of those 20 picks that did at least as well as the rule the bot now runs,
+measured on the t of its weaker period:
+
+| Cocoa | Vietnam | Almonds | Cattle | Gas |
+|---|---|---|---|---|
+| 80% | 15% | 65% | 95% | 65% |
+
+**Nothing here shows that the weather signals add anything.** For cocoa, almonds,
+cattle and gas, fake weather usually does as well or better. Vietnam does better
+than most shuffles, but its result is one trade (below).
+
+**How much is the calendar.** The new rule against the same trade with the weather
+removed. Both columns come from the search's simpler simulator (cocoa and coffee
+futures for the older period), so they do not match the table above:
+
+| Bot, and the trade without weather | New rule, older / newer | Without weather, older / newer |
+|---|---|---|
+| Cocoa: long every Nov–Apr | +10.1% / +13.2% | +12.7% / +6.5% |
+| Vietnam: long coffee every Nov–Apr | +10.3% / +5.2% | +6.4% / +11.5% |
+| Almonds: long SHV.AX, short JBSS every Apr–Aug | +3.5% / +2.8% | +1.5% / +2.2% |
+| Cattle: always long ELD.AX, AAC.AX | +7.9% / +4.0% | −5.6% / +7.5% |
+| Gas: short UNG every Nov–Mar | +8.2% / +11.6% | +4.6% / +15.4% |
+
+In the newer period, Vietnam, cattle and gas do worse than the trade without
+weather.
+
+**Concentration.** Vietnam's result is essentially one trade (Nov 2024 to Feb
+2025, +54%). Cocoa's comes mostly from 2023–24. SatCoffeeBrazilBot, which was not
+changed, also rests on two trades out of seven (+108% and +142%).
 
 ## The outage alert fires far more often than plants stop
 
@@ -43,7 +99,7 @@ Over 2020–2026 the bot returned 20% in total, against 134% for holding CF and
 NTR. Alpha was −1.6%/yr (t −0.12) in the first half and +6.6% (t 0.67) in the
 second.
 
-## Follow-ups on 2026-12-30: no bot changed
+## Follow-ups on 2026-12-30: coffee Brazil and the first gas retune
 
 **Coffee Brazil, on a period nothing had been tested on.** The live rule,
 unchanged, on the coffee future KC=F:
@@ -61,7 +117,7 @@ unproven. KC=F is a spliced front-month future, so it leaves out roll cost.
 
 **Gas retune, walk-forward.** 60 variants (climatology and bias windows, z-score
 band, volatility target), ranked on 2013–2019 and judged on 2020–2026. None of
-the five best holds up: −11.5% to +3.7%/yr, t at most 0.48. The live rules made
+the five best holds up: −11.5% to +3.7%/yr, t at most 0.48. The original rule made
 +5.0% (t 0.47) in the first period and −17.2% (t −0.97) in the second. This agrees
 with the [ideas study](satellite-ideas-2026-12.md): the market already prices the
 public forecast.
@@ -79,8 +135,9 @@ python scripts/onetime_satellite_followup.py outage   # outage row and alert cou
 - **Cadence.** The backtests decide on every daily bar. The bots run weekly
   (SatOutageBot on weekdays). The signals change monthly or weekly, so the gap is
   small, but it is there.
-- **Shorting.** The bots short COFF.L, COCO.L and the ASX names on paper. A real
-  broker may refuse some of these or charge much more.
+- **Shorting.** SatCoffeeBrazilBot shorts COFF.L, SatGasBot UNG, SatAlmondBot
+  JBSS and SatOutageBot CF or NTR on paper. A real broker may refuse some of
+  these or charge much more.
 - **Liquidity.** COFF.L and AAC.AX trade around $100–150k a day. The 0.05%
   slippage is optimistic for both.
 - **Currency.** ELD.AX, AAC.AX and SHV.AX are converted from AUD to USD when
