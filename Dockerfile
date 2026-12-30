@@ -2,6 +2,8 @@ FROM python:3.12-slim
 ENV PATH="/app/.venv/bin:$PATH"
 ENV PYTHONPATH="/app"
 
+# rasterio's wheel loads the system libexpat, which the slim image does not ship.
+RUN apt-get update && apt-get install -y --no-install-recommends libexpat1 && rm -rf /var/lib/apt/lists/*
 RUN pip install uv
 WORKDIR /app
 COPY pyproject.toml uv.lock /app/
@@ -10,6 +12,8 @@ COPY pyproject.toml uv.lock /app/
 # been COPYed in, and the build fails. The package still reaches the image via
 # the COPY below plus PYTHONPATH=/app.
 RUN uv sync --frozen --no-dev --no-install-project
+# These load native libraries and are imported lazily: fail the build, not a CronJob.
+RUN python -c "import rasterio, eccodes"
 
 # Copy the package AS a package, preserving the `tradingbot/` directory.
 #
