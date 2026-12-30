@@ -94,7 +94,22 @@ cocoa +0.63 one year shifted). The cattle figures are still unverified.
 
 ## 6. Volatility sizing
 
-SIZING_TABLE
+Each bot's backtest at full size and sized to 20% volatility:
+
+| Bot | Alpha/yr, full → sized | t, full → sized | Max DD, full → sized |
+|---|---|---|---|
+| SatCoffeeBrazilBot | +20.4% → +15.1% | 2.00 → 2.30 | −35% → −23% |
+| SatShipsBot | +6.1% → +1.4% | 0.70 → 0.32 | −32% → −21% |
+| SatGasBot | +11.4% → +3.3% | 1.38 → 0.98 | −64% → −33% |
+| SatAlmondBot (suspended) | +3.4% → +1.8% | 0.90 → 0.59 | −43% → −38% |
+| SatCattleBot | +5.9% → +2.3% | 1.11 → 0.73 | −48% → −36% |
+| SatCocoaBot | +8.8% → +5.8% | 2.12 → 1.90 | −52% → −47% |
+| SatCoffeeVietnamBot (suspended) | +5.4% → +3.1% | 2.24 → 2.13 | −9% → −6% |
+| SatOutageBot | +2.1% → +3.0% | 0.28 → 0.66 | −44% → −26% |
+
+Every worst drop shrinks. Alpha shrinks too in seven of eight, mostly because the
+positions are smaller. It is risk control, not an improvement in the signals: t is
+lower for five and higher for three.
 
 ## Data added
 
