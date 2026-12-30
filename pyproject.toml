@@ -52,6 +52,7 @@ dependencies = [
     "eccodes>=2.38",
     # The Linux wheel of eccodes ships no C library; this one does.
     "eccodeslib>=2.38; sys_platform == 'linux'",
+    "xlrd>=2.0.2",
 ]
 [project.optional-dependencies]
 dev = [

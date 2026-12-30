@@ -1,7 +1,7 @@
 """CLI backfill runner for satellite observations.
 
 Usage:
-    python -m tradingbot.satbackfill --source <power|gefs|sentinel2|s5p> --from YYYY-MM-DD --to YYYY-MM-DD
+    python -m tradingbot.satbackfill --source <power|gefs|sentinel2|s5p|vhi|eia> --from YYYY-MM-DD --to YYYY-MM-DD
 
 Reuses the live fetchers with ``backfill=True`` so inserted rows receive
 ``arrival_date = obs_date + LAG_DAYS[source]``.
@@ -16,15 +16,19 @@ from datetime import date
 
 from tradingbot.utils.config import setup_logging
 from tradingbot.utils.db import init_db
+from tradingbot.utils.satellite.crops import VEG_SOURCE
+from tradingbot.utils.satellite.eia import capture_storage
+from tradingbot.utils.satellite.gas_storage import EIA_SOURCE
 from tradingbot.utils.satellite.gefs import capture_gefs
 from tradingbot.utils.satellite.no2 import S5P_BACKFILL_KIND, S5P_LIVE_KIND, capture_no2
 from tradingbot.utils.satellite.power import capture_weather
 from tradingbot.utils.satellite.rules import GEFS_SOURCE, POWER_SOURCE, S5P_SOURCE, SENTINEL2_SOURCE
 from tradingbot.utils.satellite.sentinel import capture_ships
+from tradingbot.utils.satellite.vhi import capture_vegetation
 
 logger = logging.getLogger(__name__)
 
-SOURCES = (POWER_SOURCE, GEFS_SOURCE, SENTINEL2_SOURCE, S5P_SOURCE)
+SOURCES = (POWER_SOURCE, GEFS_SOURCE, SENTINEL2_SOURCE, S5P_SOURCE, VEG_SOURCE, EIA_SOURCE)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -63,6 +67,10 @@ def main(argv: list[str] | None = None) -> int:
         result = capture_ships(start=start_dt, end=end_dt, areas=subset, backfill=True)
     elif args.source == S5P_SOURCE:
         result = capture_no2(start=start_dt, end=end_dt, sites=subset, kind=args.no2_kind, backfill=True)
+    elif args.source == VEG_SOURCE:
+        result = capture_vegetation(start=start_dt, end=end_dt, backfill=True)
+    elif args.source == EIA_SOURCE:
+        result = capture_storage(start=start_dt, end=end_dt, backfill=True)
     else:
         raise ValueError(f"Unsupported source: {args.source!r}")
 

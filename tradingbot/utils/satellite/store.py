@@ -30,6 +30,8 @@ LAG_DAYS: dict[str, int] = {
     "gefs": 1,
     "sentinel2": 3,
     "s5p": 3,
+    "vhi": 14,
+    "eia": 7,  # the report is out 6 days after the week ends
 }
 
 _REQUIRED_OBS_KEYS = ("region", "variable", "obs_date", "value")

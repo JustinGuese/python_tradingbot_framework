@@ -3,8 +3,12 @@
 **Eight signals from the studies now run as paper bots. None has a proven edge.**
 They are live to build a forward record, not because the backtests support them.
 
-With eight bots running at once, one of them will look good by luck. Read an edge
-only at **t ≥ 2.8**, not the usual 2.
+With about 12 bots running at once, one of them will look good by luck. Read an
+edge only at **t ≥ 2.9**, not the usual 2.
+
+**Since 2026-12-31** all satellite bots shrink their book when it is volatile, and
+SatAlmondBot and SatCoffeeVietnamBot are suspended. The tables here show the bots at
+full size. See [satellite-improvements-2026-12.md](satellite-improvements-2026-12.md).
 
 ## Backtests
 

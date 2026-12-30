@@ -61,6 +61,11 @@ WEATHER_REGIONS: dict[str, list[tuple[float, float]]] = {
     "cattle_au": [(-25.0, 148.0), (-23.0, 145.0), (-31.0, 148.0), (-29.0, 150.0)],
     "wind_us": [(32.0, -101.0), (36.0, -99.0), (42.0, -95.0), (38.0, -99.0)],
     "cities_us": [(40.7, -74.0), (41.9, -87.6), (29.8, -95.4), (33.7, -84.4)],
+    # Crop belts of SatCropBot, one point per state (utils/satellite/crops.py).
+    "corn_us": [(42.0, -93.5), (40.3, -89.0), (41.2, -98.0), (44.3, -95.3)],
+    "soy_us": [(40.3, -89.0), (42.0, -93.5), (44.3, -95.3), (40.2, -86.2)],
+    "wheat_us": [(38.3, -98.5), (35.8, -98.0)],
+    "sugar_br": [(-21.2, -47.8), (-22.0, -50.0), (-20.8, -49.4)],
 }
 WEATHER_VARS: tuple[str, ...] = ("PRECTOTCORR", "GWETROOT", "T2M", "T2M_MAX", "T2M_MIN", "WS50M")
 
@@ -822,20 +827,11 @@ def ships_weights(
 # ---------------------------------------------------------------------------
 
 
-def detect_outage_alerts(series: pd.Series | None, as_of: DateLike | None = None) -> list[date]:
-    """Return sorted causal alert dates for one site's daily NO2 excess series.
-
-    An alert fires on observation date ``d`` when:
-    - The 14-day trailing mean ``[d - 13d, d]`` has ``>= OUTAGE_MIN_VALID_DAYS`` valid readings.
-    - The site has at least ``OUTAGE_BASELINE_MIN_OBS`` valid daily readings and valid
-      14-day means strictly before ``d`` in the trailing 365-day window ``[d - 365d, d - 1d]``.
-    - The site's trailing 365-day daily median is strictly ``> 0``.
-    - The 14-day mean is strictly below the 5th percentile of those trailing 365-day 14-day means.
-    - No alert fired on the same site in the previous ``OUTAGE_COOLDOWN_DAYS`` calendar days.
-    """
+def outage_condition(series: pd.Series | None, as_of: DateLike | None = None) -> tuple[list[date], list[bool | None]]:
+    """``(dates, condition)`` per observation: True / False, or None where it cannot be judged."""
     clean = _clean_series(series, as_of=as_of)
     if clean.empty:
-        return []
+        return [], []
     clean = clean.groupby(level=0).mean().sort_index()
 
     dates = [ts.date() for ts in clean.index]
@@ -850,17 +846,12 @@ def detect_outage_alerts(series: pd.Series | None, as_of: DateLike | None = None
         if len(win) >= OUTAGE_MIN_VALID_DAYS:
             win_means[i] = float(win.mean())
 
-    alerts: list[date] = []
-    last_alert_ord: int | None = None
+    condition: list[bool | None] = [None] * n
     for i in range(n):
         m = win_means[i]
         if not np.isfinite(m):
             continue
-        ord_i = ords[i]
-        if last_alert_ord is not None and (ord_i - last_alert_ord) <= OUTAGE_COOLDOWN_DAYS:
-            continue
-
-        b_lo = bisect_left(ords, ord_i - OUTAGE_BASELINE_DAYS)
+        b_lo = bisect_left(ords, ords[i] - OUTAGE_BASELINE_DAYS)
         b_vals = vals[b_lo:i]
         if len(b_vals) < OUTAGE_BASELINE_MIN_OBS:
             continue
@@ -870,11 +861,26 @@ def detect_outage_alerts(series: pd.Series | None, as_of: DateLike | None = None
             continue
         if float(np.median(b_vals)) <= 0.0:
             continue
-        thresh = float(np.quantile(b_means, OUTAGE_PERCENTILE))
-        if m < thresh:
-            alerts.append(dates[i])
-            last_alert_ord = ord_i
+        condition[i] = bool(m < float(np.quantile(b_means, OUTAGE_PERCENTILE)))
+    return dates, condition
 
+
+def detect_outage_alerts(series: pd.Series | None, as_of: DateLike | None = None) -> list[date]:
+    """Return sorted causal alert dates for one site's daily NO2 excess series.
+
+    An alert fires on observation date ``d`` when:
+    - The 14-day trailing mean ``[d - 13d, d]`` has ``>= OUTAGE_MIN_VALID_DAYS`` valid readings.
+    - The site has at least ``OUTAGE_BASELINE_MIN_OBS`` valid daily readings and valid
+      14-day means strictly before ``d`` in the trailing 365-day window ``[d - 365d, d - 1d]``.
+    - The site's trailing 365-day daily median is strictly ``> 0``.
+    - The 14-day mean is strictly below the 5th percentile of those trailing 365-day 14-day means.
+    - No alert fired on the same site in the previous ``OUTAGE_COOLDOWN_DAYS`` calendar days.
+    """
+    dates, condition = outage_condition(series, as_of=as_of)
+    alerts: list[date] = []
+    for day, below in zip(dates, condition, strict=True):
+        if below and (not alerts or (day - alerts[-1]).days > OUTAGE_COOLDOWN_DAYS):
+            alerts.append(day)
     return alerts
 
 

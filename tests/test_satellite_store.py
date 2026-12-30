@@ -111,7 +111,7 @@ def test_readding_same_value_adds_no_row(sqlite_db, db_session):
 
 
 def test_backfill_arrival_date_uses_lag_days(sqlite_db, db_session):
-    assert store.LAG_DAYS == {"power": 4, "gefs": 1, "sentinel2": 3, "s5p": 3}
+    assert store.LAG_DAYS == {"power": 4, "gefs": 1, "sentinel2": 3, "s5p": 3, "vhi": 14, "eia": 7}
     obs = date(2026, 3, 6)
     assert (
         store.add_observations(

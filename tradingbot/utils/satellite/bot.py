@@ -48,7 +48,7 @@ def bar_date(row: pd.Series) -> pd.Timestamp:
 
 
 class SatelliteBot(Bot):
-    """Base class for the eight satellite-signal ``targetWeights`` bots."""
+    """Base class for the satellite-signal ``targetWeights`` bots."""
 
     BACKTEST_PERIOD: ClassVar[str | None] = "max"
     ALLOW_SHORT: ClassVar[bool] = True
@@ -56,6 +56,9 @@ class SatelliteBot(Bot):
     # A book sized exactly at MAX_GROSS goes over it after costs or a small price
     # move, and the margin check then refuses the whole entry.
     TARGET_GROSS: ClassVar[float] = 0.95
+    # The book shrinks (never grows) when its own recent volatility is above this.
+    TARGET_VOL: ClassVar[float] = 0.20
+    VOL_WINDOW: ClassVar[int] = 60
     LIVE_NEEDS_TA: ClassVar[bool] = False
     # First bar a backtest may use: where the signal (or a usable price) starts.
     MIN_BAR_DATE: ClassVar[str | None] = None
@@ -69,7 +72,7 @@ class SatelliteBot(Bot):
         self,
         *,
         interval: str = "1d",
-        period: str = "1mo",
+        period: str = "6mo",  # live needs VOL_WINDOW bars
         histories: Mapping[tuple[str, str, str], pd.DataFrame] | None = None,
         **kwargs: Any,
     ) -> None:
@@ -146,4 +149,26 @@ class SatelliteBot(Bot):
             logger.warning("%s: dropping out-of-universe symbols %s", self.bot_name, dropped)
         filtered = {sym: float(w) for sym, w in raw.items() if sym in allowed}
         # Rules return weights of a fully invested book (gross <= 1).
-        return {sym: w * self.TARGET_GROSS for sym, w in rules.scale_to_gross(filtered).items()}
+        book = {sym: w * self.TARGET_GROSS for sym, w in rules.scale_to_gross(filtered).items()}
+        scale = self._vol_scale(book)
+        return {sym: w * scale for sym, w in book.items()}
+
+    def _vol_scale(self, weights: Mapping[str, float]) -> float:
+        """``min(1, TARGET_VOL / realised vol)`` of this book over the last VOL_WINDOW bars."""
+        closes: dict[str, pd.Series] = {}
+        for sym in weights:
+            df = self.datas.get(sym)
+            if df is None or len(df) == 0 or "close" not in df:
+                return 1.0
+            s = df.set_index("timestamp")["close"] if "timestamp" in df.columns else df["close"]
+            closes[sym] = s[~s.index.duplicated(keep="last")].tail(self.VOL_WINDOW + 1)
+        if not closes:
+            return 1.0
+        returns = pd.concat(closes, axis=1, sort=True).ffill().pct_change(fill_method=None).dropna()
+        if len(returns) < self.VOL_WINDOW // 3:
+            return 1.0
+        book = sum(returns[sym] * w for sym, w in weights.items())
+        vol = float(book.std() * np.sqrt(252))
+        if not np.isfinite(vol) or vol <= self.TARGET_VOL:
+            return 1.0
+        return self.TARGET_VOL / vol

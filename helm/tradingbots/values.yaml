@@ -1246,11 +1246,12 @@ bots:
 
 
 # Satellite and weather signals (paper, UNPROVEN; docs/backtests/satellite-paper-tests-2026-12.md).
-# Eight bots run at once, so read an edge only at t >= 2.8, not 2.
+# About 12 bots run at once, so read an edge only at t >= 2.9, not 2.
 # Data jobs first. The backtests need history loaded with `tradingbot.satbackfill`
 # (it stamps arrival dates); the jobs below only add recent data.
 - name: satweathersnapshot
-  schedule: "0 12 * * 1"
+  # Friday too: SatGasStorageBot needs weather through the last storage week.
+  schedule: "0 12 * * 1,5"
 - name: satgefssnapshot
   # Friday's 00z run; Saturday retries, and does nothing when Friday worked.
   schedule: "0 12 * * 5,6"
@@ -1261,11 +1262,17 @@ bots:
   schedule: "30 12 * * *"
 - name: satforecasts
   schedule: "30 12 * * 1"
+- name: satvegsnapshot
+  schedule: "30 11 * * 1"
+- name: sateiasnapshot
+  # The report is out Thursday 14:30 or 15:30 UTC; Friday retries.
+  schedule: "0 16 * * 4,5"
 
 # London-listed: Monday while the LSE is open.
 - name: sat_coffeebrazilbot
   schedule: "0 14 * * 1"
 - name: sat_coffeevietnambot
+  suspend: true  # failed the harvest check (corr -0.03), docs/backtests/satellite-improvements-2026-12.md
   schedule: "3 14 * * 1"
 - name: sat_cocoabot
   schedule: "6 14 * * 1"
@@ -1273,6 +1280,7 @@ bots:
 - name: sat_cattlebot
   schedule: "0 2 * * 2"
 - name: sat_almondbot
+  suspend: true  # failed the harvest check (corr -0.51), docs/backtests/satellite-improvements-2026-12.md
   schedule: "0 15 * * 1"
 # Holds Friday's forecast for the following week, so it trades on Monday.
 - name: sat_gasbot
@@ -1281,6 +1289,15 @@ bots:
   schedule: "5 15 * * 1"
 - name: sat_outagebot
   schedule: "30 15 * * 1-5"
+- name: sat_outageconfirmbot
+  schedule: "40 15 * * 1-5"
+- name: sat_cropbot
+  schedule: "40 16 * * 1"
+- name: sat_vegbot
+  schedule: "45 16 * * 1"
+# The Friday after the report, once the week counts as seen (7 days).
+- name: sat_gasstoragebot
+  schedule: "40 19 * * 5"
 
 # Background (both were unscheduled until 2026-11-19) — multiassetcarrybot and shortvolcarrybot are implemented,
 # tested, and have each been through one round of diagnosed-and-fixed design
