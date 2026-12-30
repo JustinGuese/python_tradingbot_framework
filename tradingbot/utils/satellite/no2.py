@@ -50,7 +50,12 @@ No2ReadFn = Callable[[str, float, float, float], tuple[np.ndarray, float | None]
 
 @dataclass
 class No2CaptureResult:
-    """Summary of one Sentinel-5P NO2 capture run."""
+    """Summary of one Sentinel-5P NO2 capture run.
+
+    ``due`` means new rows should have been written: in a live run, the newest
+    reading of any site is older than the publication lag or a listing failed.
+    Cloudy site-days stay missing for good and do not make a run due.
+    """
 
     rows: int = 0
     due: bool = False
@@ -214,6 +219,7 @@ def fetch_site_day(
     reader = read_fn or read_no2_window
     target_time = estimated_overpass_utc(day, lon)
     candidates = rank_overpass_keys(keys, target_time)
+    errors: list[Exception] = []
     for k in candidates:
         try:
             no2_arr, nodata = reader(f"{S5P_BUCKET_URL}/{k}", lat, lon, NO2_RADIUS_DEG)
@@ -226,8 +232,18 @@ def fetch_site_day(
             if val is not None:
                 return val
         except Exception as exc:
-            logger.debug("S5P piece failed for %s %s (%s): %s", site, day, k, exc)
+            errors.append(exc)
             continue
+    # A broken reader would otherwise look exactly like a cloudy day.
+    if errors:
+        logger.warning(
+            "S5P %s %s: %d of %d pieces failed to read, last: %r",
+            site,
+            day,
+            len(errors),
+            len(candidates),
+            errors[-1],
+        )
     return None
 
 
@@ -250,17 +266,17 @@ def capture_no2(
 
     target_sites = tuple(OUTAGE_SITES.keys()) if sites is None else tuple(sites)
     missing_by_day: dict[dt.date, list[str]] = {}
+    fresh = False  # some site already has a reading as recent as the lag allows
     for site in target_sites:
         have = store.existing_obs_dates(S5P_SOURCE, site, OUTAGE_NO2_VARIABLE, start=start_dt, end=end_dt)
+        fresh = fresh or any(d >= due_cutoff for d in have)
         cur = start_dt
         while cur <= end_dt:
             if cur not in have:
                 missing_by_day.setdefault(cur, []).append(site)
             cur += dt.timedelta(days=1)
 
-    result = No2CaptureResult(
-        due=any(d <= due_cutoff for d in missing_by_day) if start is None else bool(missing_by_day)
-    )
+    result = No2CaptureResult(due=bool(missing_by_day) and (start is not None or not fresh))
 
     def _list(day: dt.date) -> tuple[dt.date, list[str] | None]:
         try:
@@ -299,6 +315,7 @@ def capture_no2(
                     "S5P through %s: %d site-days, %d rows inserted", days[-1], result.site_days_ok, result.rows
                 )
 
+    result.due = result.due or bool(result.failed)
     logger.info(
         "S5P %s (%s..%s): %d site-days fetched, %d inserted", kind, start_dt, end_dt, result.site_days_ok, result.rows
     )

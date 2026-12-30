@@ -211,6 +211,19 @@ def test_no2_pagination_and_neighbour_fallback():
     assert any("20261220T133500" in u for u in tried)
 
 
+def test_no2_cloudy_gaps_are_not_due_but_a_stale_feed_is(sqlite_db):
+    listing = types.SimpleNamespace(text="<ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>")
+    today = dt.datetime.now(dt.UTC).date()
+
+    def run():
+        return no2.capture_no2(http_get=lambda *a, **k: listing)
+
+    assert run().due  # nothing stored: the feed has delivered nothing
+    row = {"region": "Yazoo", "variable": "no2_excess", "obs_date": today - dt.timedelta(days=2), "value": 1e-5}
+    store.add_observations(S5P_SOURCE, [row])
+    assert not run().due  # the other days are still missing, but the feed is fresh
+
+
 def test_forecasts_record_and_score_idempotent(sqlite_db):
     # Inject synthetic olive data covering 2002..2025 (so May 2025 is complete).
     dates = pd.date_range("2001-01-01", "2025-05-31", freq="D")
