@@ -338,6 +338,23 @@ Backtests: [option-bots-2026-09.md](../backtests/option-bots-2026-09.md),
 [index-vol-2026-09.md](../backtests/index-vol-2026-09.md),
 [option-round3-2026-09.md](../backtests/option-round3-2026-09.md).
 
+## mentionspikebot.py
+
+Buys a small slice when a stock is suddenly talked about much more than usual
+and the mood is good, then sells 5 days later.
+
+**Pattern**: Level 2, override `makeOneIteration()` for external data (not backtestable)
+
+- Data: daily mention counts and a 0-100 sentiment index from the
+  [AssetFeed API](https://assetfeed.com/market-data/api?utm_source=github&utm_medium=pr&utm_campaign=integrations&utm_content=python_tradingbot_framework). Set `ASSETFEED_API_KEY`.
+  It reads 7 days; `ASSETFEED_DAYS` can ask for more if your key includes it.
+- Compares weekdays with weekdays, and skips days that have no value.
+- The data arrives late, so the newest day can be the day before yesterday.
+- Not scheduled in the Helm chart. Try it with `python -m tradingbot.mentionspikebot`
+  (needs `POSTGRES_URI`, like any bot).
+
+Nothing here is a trading signal, and the thresholds were not tested on history.
+
 ## Learning from Examples
 
 Each example demonstrates:
